@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../Resources/brand",
+  "redirects": [
+    {
+      "source": "/download",
+      "destination": "https://github.com/arjitj2/context-window/releases/latest/download/ContextWindow.dmg",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/appcast.xml",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        }
+      ]
+    }
+  ]
+}

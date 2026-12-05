@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Builds a signed, notarized, stapled release of Context Window and its DMG.
 #
-#   scripts/release.sh <short-version>            e.g. scripts/release.sh 1.0.0
-#   scripts/release.sh --dry-run <short-version>  same build, no version-bump commit or tag
+#   scripts/release.sh <short-version>                        e.g. scripts/release.sh 1.0.0
+#   scripts/release.sh --notes-file <file> <short-version>    release notes from a file
+#   scripts/release.sh --dry-run <short-version>              same build; no commit, tag, release or appcast change
 #
 # A real release runs on a clean `main`: swift test, bump the version in Resources/Info.plist,
 # commit "Release <version>", tag v<version>, build, sign (hardened runtime + secure timestamp),
 # notarize and staple the app, build build/ContextWindow-<version>.dmg, sign, notarize and staple
-# that, verify with spctl and codesign, and print the DMG's path, size and SHA-256. Then it publishes into the
-# site repo ($CW_SITE_DIR, default ~/repos/context-window-site): copies the DMG to public/releases/, runs
-# Sparkle's generate_appcast to rewrite public/appcast.xml (signed with the EdDSA key in the login keychain)
-# and writes public/latest.json for the site's /download redirect. A dry run skips the site.
-# Pushing the commit and tag and committing/deploying the site stay manual. See docs/releasing.md.
+# that, verify with spctl and codesign, and print the DMG's path, size and SHA-256. Then it publishes:
+# pushes the tag, creates the GitHub release v<version> on arjitj2/context-window with the DMG as
+# ContextWindow-<version>.dmg and as ContextWindow.dmg (the stable name behind the site's download links),
+# adds an item for it to site/public/appcast.xml (EdDSA-signed by Sparkle's sign_update with the key in the
+# login keychain) and commits that. Pushing main, which deploys the site, stays manual. See docs/releasing.md.
 #
 # Notarization uses the notarytool keychain profile "context-window" (CW_NOTARY_PROFILE overrides).
 # A dry run without that profile stops after signing, before notarizing.
@@ -21,24 +22,29 @@ cd "$(dirname "$0")/.."
 PROFILE="${CW_NOTARY_PROFILE:-context-window}"
 PLIST="Resources/Info.plist"
 APP="build/Context Window.app"
-SITE_DIR="${CW_SITE_DIR:-$HOME/repos/context-window-site}"
-DOWNLOAD_PREFIX="https://contextwindow.arjit.me/releases/"
+REPO="arjitj2/context-window"
+APPCAST="site/public/appcast.xml"
+SIGN_UPDATE=".build/artifacts/sparkle/Sparkle/bin/sign_update"
 
-usage() { echo "usage: scripts/release.sh [--dry-run] <short-version, e.g. 1.0.0>" >&2; exit 2; }
+usage() { echo "usage: scripts/release.sh [--dry-run] [--notes-file <file>] <short-version, e.g. 1.0.0>" >&2; exit 2; }
 die() { echo "release: $*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 
 DRY_RUN=0
 VERSION=""
-for arg in "$@"; do
-  case "$arg" in
+NOTES_FILE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --notes-file) [ $# -ge 2 ] || usage; NOTES_FILE="$2"; shift ;;
     -h|--help) usage ;;
     -*) usage ;;
-    *) [ -z "$VERSION" ] || usage; VERSION="$arg" ;;
+    *) [ -z "$VERSION" ] || usage; VERSION="$1" ;;
   esac
+  shift
 done
 [ -n "$VERSION" ] || usage
+[ -z "$NOTES_FILE" ] || [ -f "$NOTES_FILE" ] || die "notes file \"$NOTES_FILE\" doesn't exist"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version must look like 1.0.0 (got \"$VERSION\")"
 
 TAG="v$VERSION"
@@ -56,6 +62,13 @@ else
   [ "$BRANCH" = main ] || die "releases run on main (on \"$BRANCH\")"
   [ -z "$DIRTY" ] || die "the working tree has uncommitted changes; commit or discard them first"
   ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "tag $TAG already exists"
+  # Publishing needs these; check now rather than after a long notarization.
+  command -v gh >/dev/null || die "the GitHub CLI (gh) isn't installed"
+  gh auth status >/dev/null 2>&1 || die "gh isn't signed in (gh auth login)"
+  ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || die "GitHub release $TAG already exists on $REPO"
+  [ -f "$APPCAST" ] || die "$APPCAST is missing"
+  ! grep -q "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$APPCAST" \
+    || die "$APPCAST already has an item for $VERSION"
 fi
 
 HAVE_PROFILE=1
@@ -165,31 +178,54 @@ spctl -a -vv -t install "$DMG"
 xcrun stapler validate "$APP"
 xcrun stapler validate "$DMG"
 
-# --- 9. Publish into the site repo ------------------------------------------------------------
+# --- 9. Publish: GitHub release and appcast ----------------------------------------------------
 
-SITE_DMG_NAME="ContextWindow-$VERSION.dmg"
-PUBLISHED=0
+ASSET_URL="https://github.com/$REPO/releases/download/$TAG/ContextWindow-$VERSION.dmg"
 if [ "$DRY_RUN" = 1 ]; then
-  step "Dry run: not touching the site repo"
-elif [ ! -d "$SITE_DIR/public" ]; then
-  step "Skipping the site: $SITE_DIR/public doesn't exist (set CW_SITE_DIR to the site repo)"
+  step "Dry run: no GitHub release, no appcast change"
 else
-  step "Publishing into $SITE_DIR"
+  # Sign first: if the keychain prompt is refused, nothing has been published yet.
+  step "Signing the DMG for Sparkle"
   # SwiftPM unpacks Sparkle's release, tools included, into .build/artifacts.
-  GENERATE_APPCAST=".build/artifacts/sparkle/Sparkle/bin/generate_appcast"
-  [ -x "$GENERATE_APPCAST" ] || die "Sparkle's generate_appcast isn't in .build/artifacts (run swift package resolve)"
-  mkdir -p "$SITE_DIR/public/releases"
-  cp "$DMG" "$SITE_DIR/public/releases/$SITE_DMG_NAME"
-  # Reads every DMG in releases/, signs each with the private EdDSA key from the login keychain (allow the
-  # keychain prompt), and keeps older entries. ContextWindow-<version>.html or .md beside a DMG becomes its notes.
-  "$GENERATE_APPCAST" --download-url-prefix "$DOWNLOAD_PREFIX" \
-    -o "$SITE_DIR/public/appcast.xml" "$SITE_DIR/public/releases"
-  printf '{"version":"%s","build":%s,"dmg":"/releases/%s"}\n' "$VERSION" "$BUILD" "$SITE_DMG_NAME" \
-    > "$SITE_DIR/public/latest.json"
-  # The site's /download redirect lives in vercel.json, generated from latest.json (its build fails if they differ).
-  (cd "$SITE_DIR" && node scripts/set-latest.mjs) || die "the site's scripts/set-latest.mjs failed"
-  echo "Wrote public/releases/$SITE_DMG_NAME, public/appcast.xml, public/latest.json and the /download redirect"
-  PUBLISHED=1
+  [ -x "$SIGN_UPDATE" ] || die "Sparkle's sign_update isn't in .build/artifacts (run swift package resolve)"
+  # Prints: sparkle:edSignature="..." length="..." (allow the keychain prompt for the private EdDSA key).
+  ED_ATTRS="$("$SIGN_UPDATE" "$DMG")" || die "sign_update failed"
+  [[ "$ED_ATTRS" =~ ^sparkle:edSignature=\"[^\"]+\"\ length=\"[0-9]+\"$ ]] \
+    || die "unexpected sign_update output: $ED_ATTRS"
+
+  # The release points at the tag, so the tag goes up first (main is pushed by hand afterwards).
+  step "Pushing $TAG and creating the GitHub release"
+  git push origin "refs/tags/$TAG"
+  STABLE_DIR="build/release-assets"
+  rm -rf "$STABLE_DIR" && mkdir -p "$STABLE_DIR"
+  cp "$DMG" "$STABLE_DIR/ContextWindow.dmg"
+  if [ -n "$NOTES_FILE" ]; then NOTES_ARGS=(--notes-file "$NOTES_FILE"); else NOTES_ARGS=(--generate-notes); fi
+  gh release create "$TAG" --repo "$REPO" --verify-tag --title "Context Window $VERSION" "${NOTES_ARGS[@]}" \
+    "$DMG" "$STABLE_DIR/ContextWindow.dmg"
+  rm -rf "$STABLE_DIR"
+
+  step "Adding $VERSION ($BUILD) to $APPCAST"
+  MIN_SYSTEM="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")"
+  ITEM="$(cat <<ITEM
+    <item>
+      <title>$VERSION</title>
+      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>$MIN_SYSTEM</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/$REPO/releases/tag/$TAG</sparkle:fullReleaseNotesLink>
+      <enclosure url="$ASSET_URL" $ED_ATTRS type="application/octet-stream"/>
+    </item>
+ITEM
+)"
+  # Newest first: the new item goes before the first existing <item>, or before </channel> in an empty feed.
+  ITEM="$ITEM" awk '!done && (/^[[:space:]]*<item>/ || /^[[:space:]]*<\/channel>/) { print ENVIRON["ITEM"]; done=1 } { print }
+    END { if (!done) exit 1 }' "$APPCAST" > "$APPCAST.new" || die "couldn't find <item> or </channel> in $APPCAST"
+  mv "$APPCAST.new" "$APPCAST"
+  xmllint --noout "$APPCAST" || die "$APPCAST is not well-formed XML"
+  git add "$APPCAST"
+  git commit -q -m "Appcast: Context Window $VERSION"
+  echo "Committed $(git rev-parse --short HEAD) (not pushed)"
 fi
 
 # --- 10. Report --------------------------------------------------------------------------------
@@ -201,15 +237,11 @@ echo "Size:    $(du -h "$DMG" | cut -f1 | tr -d ' ') ($SIZE_BYTES bytes)"
 echo "SHA-256: $(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 echo "Version: $VERSION ($BUILD)"
 if [ "$DRY_RUN" = 1 ]; then
-  echo "Dry run: nothing was committed or tagged."
+  echo "Dry run: nothing was committed, tagged or published."
 else
+  echo "Release: https://github.com/$REPO/releases/tag/$TAG"
   echo "Next:"
-  echo "  1. git push origin main $TAG"
-  if [ "$PUBLISHED" = 1 ]; then
-    echo "  2. In $SITE_DIR: review the diff (git status, git diff public/appcast.xml public/latest.json vercel.json),"
-    echo "     commit \"Context Window $VERSION\", push, and let Vercel deploy."
-    echo "  3. Check https://contextwindow.arjit.me/appcast.xml shows $VERSION ($BUILD) and /download gets the new DMG."
-  else
-    echo "  2. Copy $DMG into the site repo's public/releases/ and rerun the publish step (docs/releasing.md)."
-  fi
+  echo "  1. git push origin main    # the Release and Appcast commits; Vercel deploys the new appcast"
+  echo "  2. Check https://contextwindow.arjit.me/appcast.xml lists $VERSION ($BUILD), and"
+  echo "     https://contextwindow.arjit.me/download downloads ContextWindow.dmg from this release."
 fi

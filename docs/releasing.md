@@ -31,7 +31,7 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    ```
 
    On another Mac, import it with `generate_keys -f <file>`, then delete the file.
-5. **Site repo** checked out at `~/repos/context-window-site` (or set `CW_SITE_DIR`). `release.sh` writes into its `public/` folder.
+5. **GitHub CLI** signed in with push access to `arjitj2/context-window` (`gh auth status`). `release.sh` pushes the tag and creates the release with it.
 
 ## Cutting a release
 
@@ -42,8 +42,10 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    scripts/release.sh 1.0.0
    ```
 
+   Add `--notes-file <file>` to use your own release notes (Markdown) instead of GitHub's generated ones.
+
    It:
-   1. refuses a dirty tree, a branch other than `main`, an existing `v1.0.0` tag or a missing notarization profile;
+   1. refuses a dirty tree, a branch other than `main`, an existing `v1.0.0` tag or GitHub release, an appcast that already lists `1.0.0`, `gh` not signed in, or a missing notarization profile;
    2. runs `swift test`;
    3. sets `CFBundleShortVersionString` to `1.0.0` and `CFBundleVersion` to the previous value plus one in `Resources/Info.plist`, commits "Release 1.0.0" and tags `v1.0.0`;
    4. builds `build/Context Window.app` with `scripts/build-app.sh` and stops if it is ad-hoc signed;
@@ -51,25 +53,36 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    6. zips the app, notarizes it with `xcrun notarytool submit --keychain-profile context-window --wait` and staples the ticket;
    7. builds `build/ContextWindow-1.0.0.dmg` (UDZO, volume "Context Window", the app plus an `Applications` link), signs it, notarizes it and staples it;
    8. verifies with `codesign --verify --deep --strict`, `spctl -a -vv` on the app, `spctl -a -vv -t install` on the DMG and `stapler validate` on both;
-   9. publishes into the site repo (`CW_SITE_DIR`, default `~/repos/context-window-site`; skipped with a message if its `public/` folder doesn't exist):
-      - copies the DMG to `public/releases/ContextWindow-1.0.0.dmg`;
-      - runs Sparkle's `generate_appcast --download-url-prefix https://contextwindow.arjit.me/releases/ -o public/appcast.xml public/releases`, which signs each DMG with the EdDSA key from the login keychain (allow the keychain prompt) and keeps older entries. A `ContextWindow-1.0.0.md` or `.html` next to the DMG becomes that version's release notes in the update window;
-      - writes `public/latest.json` as `{"version":"1.0.0","build":N,"dmg":"/releases/ContextWindow-1.0.0.dmg"}`, which the site's `/download` redirect reads;
-   10. prints the DMG's path, size and SHA-256 and the next steps.
+   9. signs the DMG for Sparkle with `sign_update` (EdDSA key from the login keychain; allow the keychain prompt);
+   10. pushes the `v1.0.0` tag (not `main`) and runs `gh release create v1.0.0 --repo arjitj2/context-window` with two assets: `ContextWindow-1.0.0.dmg` and the same file as `ContextWindow.dmg`. The stable name is what `https://github.com/arjitj2/context-window/releases/latest/download/ContextWindow.dmg`, the site's Download button and `/download` resolve to, so it always serves the newest release;
+   11. adds an item for `1.0.0` to the top of `site/public/appcast.xml`, keeping earlier items, with the enclosure `https://github.com/arjitj2/context-window/releases/download/v1.0.0/ContextWindow-1.0.0.dmg`, its EdDSA signature and length, the minimum macOS version and a link to the GitHub release; then commits it as "Appcast: Context Window 1.0.0";
+   12. prints the DMG's path, size and SHA-256 and the next steps.
 
    Notarization usually takes a few minutes per submission. If Apple rejects one, the script prints the notary log and stops.
-3. Push the commit and the tag:
+3. Push `main` (the "Release" and "Appcast" commits):
 
    ```bash
-   git push origin main v1.0.0
+   git push origin main
    ```
 
-4. In the site repo, review `git status` and `git diff public/appcast.xml public/latest.json`, commit "Context Window 1.0.0", push, and let Vercel deploy.
-5. Check `https://contextwindow.arjit.me/appcast.xml` lists the new version and build, and `https://contextwindow.arjit.me/download` downloads the new DMG. Installs of the previous version see the update within a day, or at once with Settings ▸ Check for Updates….
+   Vercel deploys the site with the new appcast. Until then, installed copies don't see the update, while the Download button already serves the new DMG.
+4. Check `https://contextwindow.arjit.me/appcast.xml` lists the new version and build, and `https://contextwindow.arjit.me/download` downloads the new DMG. Installs of the previous version see the update within a day, or at once with Settings ▸ Check for Updates….
 
 ### If a release fails after tagging
 
-The version commit and tag are made before the build, so a failed build or notarization leaves them behind (not pushed). Fix the problem, then drop them and run again:
+The version commit and tag are made before the build, so a failed build or notarization leaves them behind (not pushed). Fix the problem, then drop them and run again. If the tag was already pushed (the failure came while creating the GitHub release or the appcast item), also delete the release if it exists and the remote tag:
+
+```bash
+gh release delete v1.0.0 --repo arjitj2/context-window --cleanup-tag --yes
+```
+
+If no release was created, delete just the remote tag:
+
+```bash
+git push origin --delete refs/tags/v1.0.0
+```
+
+Then locally:
 
 ```bash
 git tag -d v1.0.0
@@ -85,7 +98,7 @@ git reset --hard HEAD~1
 scripts/release.sh --dry-run 0.9.0
 ```
 
-The same build, signing, notarization and DMG, with the version applied only to the built bundle: `Resources/Info.plist` is left alone and nothing is committed or tagged. A dry run also works off `main` or with uncommitted changes (it warns), and without the notarization profile it stops after signing. It never writes into the site repo.
+The same build, signing, notarization and DMG, with the version applied only to the built bundle: `Resources/Info.plist` is left alone and nothing is committed or tagged. A dry run also works off `main` or with uncommitted changes (it warns), and without the notarization profile it stops after signing. It never pushes, creates a GitHub release or changes the appcast.
 
 ## Signing
 
