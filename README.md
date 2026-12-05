@@ -26,6 +26,12 @@ On first launch it offers to **Connect to Claude Code**, which adds hooks to `~/
 - `games.json`: last game, best scores, recent runs
 - `debug.log`: what Context Window saw and decided. Start here when the game didn't show up when you expected.
 
+## In this repo
+
+- `Sources/`, `Tests/`: the app (Swift package).
+- `site/`: the landing site at [contextwindow.arjit.me](https://contextwindow.arjit.me) and the update feed (`site/public/appcast.xml`). See [`site/README.md`](site/README.md).
+- `docs/releasing.md`: how releases are built and published. DMGs are attached to [GitHub Releases](https://github.com/arjitj2/context-window/releases).
+
 ## Tests
 
 ```bash
