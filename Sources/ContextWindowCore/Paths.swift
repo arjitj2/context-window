@@ -1,0 +1,29 @@
+import Foundation
+
+/// Every filesystem location the app touches, rooted at an injectable home directory.
+public struct Paths: Sendable {
+    public let home: URL
+
+    public init(home: URL) {
+        self.home = home
+    }
+
+    public static let live = Paths(home: FileManager.default.homeDirectoryForCurrentUser)
+
+    private var appSupport: URL { home.appendingPathComponent("Library/Application Support") }
+
+    public var supportDir: URL { appSupport.appendingPathComponent("ContextWindow") }
+    public var eventsFile: URL { supportDir.appendingPathComponent("events.jsonl") }
+    public var hookBinary: URL { supportDir.appendingPathComponent("bin/cw-hook") }
+    public var configFile: URL { supportDir.appendingPathComponent("config.json") }
+    public var debugLog: URL { supportDir.appendingPathComponent("debug.log") }
+    public var gamesFile: URL { supportDir.appendingPathComponent("games.json") }
+    public var sudokuFile: URL { supportDir.appendingPathComponent("sudoku.json") }
+    public var minesweeperFile: URL { supportDir.appendingPathComponent("minesweeper.json") }
+    public var chessFile: URL { supportDir.appendingPathComponent("chess.json") }
+    public var claudeSettings: URL { home.appendingPathComponent(".claude/settings.json") }
+    public var claudeSessionsDir: URL { appSupport.appendingPathComponent("Claude/claude-code-sessions") }
+    public var codexSessionsDir: URL { home.appendingPathComponent(".codex/sessions") }
+    public var codexSessionIndex: URL { home.appendingPathComponent(".codex/session_index.jsonl") }
+    public var claudeMainLog: URL { home.appendingPathComponent("Library/Logs/Claude/main.log") }
+}

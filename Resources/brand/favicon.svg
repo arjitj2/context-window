@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The app icon redrawn for 16 and 32 px: heavier stroke, edges on the 16 px pixel grid (64 units). -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8F6F0"/>
+      <stop offset="1" stop-color="#EDE8DD"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#body)" stroke="#000" stroke-opacity="0.12" stroke-width="16"/>
+  <rect x="224" y="288" width="576" height="448" rx="64" fill="none" stroke="#2B2A27" stroke-width="64"/>
+  <rect x="448" y="448" width="256" height="192" rx="32" fill="#E8743B"/>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Context Window app icon: a window with its bottom-right corner filled in.
+       macOS grid: 824 px rounded-square body on a 1024 canvas. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8F6F0"/>
+      <stop offset="1" stop-color="#EDE8DD"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#body)" filter="url(#shadow)"/>
+  <rect x="252" y="297" width="520" height="430" rx="60" fill="none" stroke="#2B2A27" stroke-width="44"/>
+  <rect x="514" y="519" width="214" height="164" rx="22" fill="#E8743B"/>
+</svg>

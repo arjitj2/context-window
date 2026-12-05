@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Builds a signed, notarized, stapled release of Context Window and its DMG.
+#
+#   scripts/release.sh <short-version>            e.g. scripts/release.sh 1.0.0
+#   scripts/release.sh --dry-run <short-version>  same build, no version-bump commit or tag
+#
+# A real release runs on a clean `main`: swift test, bump the version in Resources/Info.plist,
+# commit "Release <version>", tag v<version>, build, sign (hardened runtime + secure timestamp),
+# notarize and staple the app, build build/ContextWindow-<version>.dmg, sign, notarize and staple
+# that, verify with spctl and codesign, and print the DMG's path, size and SHA-256. Then it publishes into the
+# site repo ($CW_SITE_DIR, default ~/repos/context-window-site): copies the DMG to public/releases/, runs
+# Sparkle's generate_appcast to rewrite public/appcast.xml (signed with the EdDSA key in the login keychain)
+# and writes public/latest.json for the site's /download redirect. A dry run skips the site.
+# Pushing the commit and tag and committing/deploying the site stay manual. See docs/releasing.md.
+#
+# Notarization uses the notarytool keychain profile "context-window" (CW_NOTARY_PROFILE overrides).
+# A dry run without that profile stops after signing, before notarizing.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PROFILE="${CW_NOTARY_PROFILE:-context-window}"
+PLIST="Resources/Info.plist"
+APP="build/Context Window.app"
+SITE_DIR="${CW_SITE_DIR:-$HOME/repos/context-window-site}"
+DOWNLOAD_PREFIX="https://contextwindow.arjit.me/releases/"
+
+usage() { echo "usage: scripts/release.sh [--dry-run] <short-version, e.g. 1.0.0>" >&2; exit 2; }
+die() { echo "release: $*" >&2; exit 1; }
+step() { printf '\n==> %s\n' "$*"; }
+
+DRY_RUN=0
+VERSION=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) usage ;;
+    -*) usage ;;
+    *) [ -z "$VERSION" ] || usage; VERSION="$arg" ;;
+  esac
+done
+[ -n "$VERSION" ] || usage
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version must look like 1.0.0 (got \"$VERSION\")"
+
+TAG="v$VERSION"
+DMG="build/ContextWindow-$VERSION.dmg"
+
+# --- 1. Preconditions -------------------------------------------------------------------------
+
+step "Checking the working tree"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+DIRTY="$(git status --porcelain)"
+if [ "$DRY_RUN" = 1 ]; then
+  [ "$BRANCH" = main ] || echo "warning: on \"$BRANCH\", not main (allowed in a dry run)"
+  [ -z "$DIRTY" ] || echo "warning: the working tree has uncommitted changes (allowed in a dry run)"
+else
+  [ "$BRANCH" = main ] || die "releases run on main (on \"$BRANCH\")"
+  [ -z "$DIRTY" ] || die "the working tree has uncommitted changes; commit or discard them first"
+  ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "tag $TAG already exists"
+fi
+
+HAVE_PROFILE=1
+if ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
+  HAVE_PROFILE=0
+  MSG="notarytool keychain profile \"$PROFILE\" is missing or doesn't work. Create it once (see docs/releasing.md):
+  xcrun notarytool store-credentials $PROFILE --apple-id <your Apple ID email> --team-id 3C8YQRW3SR"
+  if [ "$DRY_RUN" = 1 ]; then
+    echo "warning: $MSG"
+    echo "warning: this dry run stops after signing, before notarizing."
+  else
+    die "$MSG"
+  fi
+fi
+
+IDENTITY="${CW_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
+[ -n "$IDENTITY" ] || die "no Developer ID Application identity in the keychain"
+echo "Signing identity: $IDENTITY"
+
+# --- 2. Tests ---------------------------------------------------------------------------------
+
+step "Running swift test"
+swift test
+
+# --- 3. Version bump, commit, tag ---------------------------------------------------------------
+
+OLD_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
+[[ "$OLD_BUILD" =~ ^[0-9]+$ ]] || die "CFBundleVersion in $PLIST is \"$OLD_BUILD\", not an integer"
+BUILD=$((OLD_BUILD + 1))
+
+if [ "$DRY_RUN" = 1 ]; then
+  step "Dry run: building $VERSION ($BUILD) without changing $PLIST, committing or tagging"
+else
+  step "Setting version $VERSION ($BUILD), committing and tagging $TAG"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"
+  git add "$PLIST"
+  git commit -q -m "Release $VERSION"
+  git tag -a "$TAG" -m "Context Window $VERSION"
+  echo "Committed $(git rev-parse --short HEAD) and tagged $TAG (not pushed)"
+fi
+
+# --- 4. Build ---------------------------------------------------------------------------------
+
+step "Building the app"
+CW_VERSION="$VERSION" CW_BUILD="$BUILD" CW_SIGN_IDENTITY="$IDENTITY" scripts/build-app.sh
+# Capture first: `codesign | grep -q` under pipefail fails when grep exits early (SIGPIPE).
+SIGNATURE="$(codesign -dvv "$APP" 2>&1 || true)"
+grep -q "^Authority=Developer ID Application" <<<"$SIGNATURE" \
+  || die "build-app.sh fell back to ad-hoc signing (run it once in Terminal and choose Always Allow on the keychain prompt)"
+
+# --- 5. Sign: hardened runtime + secure timestamp, inner binary first ---------------------------
+
+step "Signing with hardened runtime and a secure timestamp"
+scripts/sign-app.sh "$IDENTITY" --timestamp
+codesign --verify --deep --strict --verbose=2 "$APP"
+
+if [ "$HAVE_PROFILE" = 0 ]; then
+  step "Stopping before notarization (no \"$PROFILE\" keychain profile)"
+  echo "Signed app: $APP"
+  exit 0
+fi
+
+# --- 6/7. Notarize and staple -----------------------------------------------------------------
+
+# notarize <file>: submits, waits, and fails with the notary log unless the status is Accepted.
+notarize() {
+  local file="$1" out id status
+  out="$(xcrun notarytool submit "$file" --keychain-profile "$PROFILE" --wait --output-format json)" \
+    || die "notarytool submit failed for $file"
+  echo "$out"
+  id="$(plutil -extract id raw -o - - <<<"$out" 2>/dev/null || true)"
+  status="$(plutil -extract status raw -o - - <<<"$out" 2>/dev/null || true)"
+  if [ "$status" != Accepted ]; then
+    [ -z "$id" ] || xcrun notarytool log "$id" --keychain-profile "$PROFILE" >&2 || true
+    die "notarization of $file ended with status \"${status:-unknown}\""
+  fi
+}
+
+step "Notarizing the app"
+ZIP="build/ContextWindow-$VERSION.zip"
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
+notarize "$ZIP"
+rm -f "$ZIP"
+xcrun stapler staple "$APP"
+
+step "Building $DMG"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-dmg.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+ditto "$APP" "$STAGE/Context Window.app"
+ln -s /Applications "$STAGE/Applications"
+rm -f "$DMG"
+hdiutil create -volname "Context Window" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+
+step "Notarizing the DMG"
+notarize "$DMG"
+xcrun stapler staple "$DMG"
+
+# --- 8. Verify --------------------------------------------------------------------------------
+
+step "Verifying"
+codesign --verify --deep --strict --verbose=2 "$APP"
+spctl -a -vv "$APP"
+spctl -a -vv -t install "$DMG"
+xcrun stapler validate "$APP"
+xcrun stapler validate "$DMG"
+
+# --- 9. Publish into the site repo ------------------------------------------------------------
+
+SITE_DMG_NAME="ContextWindow-$VERSION.dmg"
+PUBLISHED=0
+if [ "$DRY_RUN" = 1 ]; then
+  step "Dry run: not touching the site repo"
+elif [ ! -d "$SITE_DIR/public" ]; then
+  step "Skipping the site: $SITE_DIR/public doesn't exist (set CW_SITE_DIR to the site repo)"
+else
+  step "Publishing into $SITE_DIR"
+  # SwiftPM unpacks Sparkle's release, tools included, into .build/artifacts.
+  GENERATE_APPCAST=".build/artifacts/sparkle/Sparkle/bin/generate_appcast"
+  [ -x "$GENERATE_APPCAST" ] || die "Sparkle's generate_appcast isn't in .build/artifacts (run swift package resolve)"
+  mkdir -p "$SITE_DIR/public/releases"
+  cp "$DMG" "$SITE_DIR/public/releases/$SITE_DMG_NAME"
+  # Reads every DMG in releases/, signs each with the private EdDSA key from the login keychain (allow the
+  # keychain prompt), and keeps older entries. ContextWindow-<version>.html or .md beside a DMG becomes its notes.
+  "$GENERATE_APPCAST" --download-url-prefix "$DOWNLOAD_PREFIX" \
+    -o "$SITE_DIR/public/appcast.xml" "$SITE_DIR/public/releases"
+  printf '{"version":"%s","build":%s,"dmg":"/releases/%s"}\n' "$VERSION" "$BUILD" "$SITE_DMG_NAME" \
+    > "$SITE_DIR/public/latest.json"
+  # The site's /download redirect lives in vercel.json, generated from latest.json (its build fails if they differ).
+  (cd "$SITE_DIR" && node scripts/set-latest.mjs) || die "the site's scripts/set-latest.mjs failed"
+  echo "Wrote public/releases/$SITE_DMG_NAME, public/appcast.xml, public/latest.json and the /download redirect"
+  PUBLISHED=1
+fi
+
+# --- 10. Report --------------------------------------------------------------------------------
+
+step "Done"
+SIZE_BYTES="$(stat -f %z "$DMG")"
+echo "DMG:     $(pwd)/$DMG"
+echo "Size:    $(du -h "$DMG" | cut -f1 | tr -d ' ') ($SIZE_BYTES bytes)"
+echo "SHA-256: $(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+echo "Version: $VERSION ($BUILD)"
+if [ "$DRY_RUN" = 1 ]; then
+  echo "Dry run: nothing was committed or tagged."
+else
+  echo "Next:"
+  echo "  1. git push origin main $TAG"
+  if [ "$PUBLISHED" = 1 ]; then
+    echo "  2. In $SITE_DIR: review the diff (git status, git diff public/appcast.xml public/latest.json vercel.json),"
+    echo "     commit \"Context Window $VERSION\", push, and let Vercel deploy."
+    echo "  3. Check https://contextwindow.arjit.me/appcast.xml shows $VERSION ($BUILD) and /download gets the new DMG."
+  else
+    echo "  2. Copy $DMG into the site repo's public/releases/ and rerun the publish step (docs/releasing.md)."
+  fi
+fi

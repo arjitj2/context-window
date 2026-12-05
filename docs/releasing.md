@@ -1,0 +1,101 @@
+# Releasing Context Window
+
+Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
+
+## One-time setup
+
+1. **Developer ID Application certificate** in the login keychain (`security find-identity -v -p codesigning` lists it). `scripts/build-app.sh` and `scripts/release.sh` find it on their own; `CW_SIGN_IDENTITY` overrides it. Run `scripts/build-app.sh` once in Terminal and choose **Always Allow** on the keychain prompt, or the build falls back to an ad-hoc signature and `release.sh` stops.
+2. **App-specific password**: at [appleid.apple.com](https://appleid.apple.com) → Sign-In and Security → App-Specific Passwords, create one named "notarytool".
+3. **Notarization keychain profile** named `context-window`:
+
+   ```bash
+   xcrun notarytool store-credentials context-window --apple-id <your Apple ID email> --team-id 3C8YQRW3SR
+   ```
+
+   It prompts for the app-specific password and stores it in the login keychain. Nothing goes in the repo. Check it with:
+
+   ```bash
+   xcrun notarytool history --keychain-profile context-window
+   ```
+
+4. **Sparkle EdDSA key** (signs updates). Done once already; the private key lives in the login keychain and its public key is `SUPublicEDKey` in `Resources/Info.plist`. Sparkle's tools come with the package: after `swift build`, they're in `.build/artifacts/sparkle/Sparkle/bin/`. To see the public key:
+
+   ```bash
+   .build/artifacts/sparkle/Sparkle/bin/generate_keys -p
+   ```
+
+   Back the private key up somewhere safe (a password manager), never into a repo. Losing it means existing installs can't verify new updates:
+
+   ```bash
+   .build/artifacts/sparkle/Sparkle/bin/generate_keys -x sparkle-private-key.txt
+   ```
+
+   On another Mac, import it with `generate_keys -f <file>`, then delete the file.
+5. **Site repo** checked out at `~/repos/context-window-site` (or set `CW_SITE_DIR`). `release.sh` writes into its `public/` folder.
+
+## Cutting a release
+
+1. Be on `main`, up to date, with a clean working tree.
+2. Run:
+
+   ```bash
+   scripts/release.sh 1.0.0
+   ```
+
+   It:
+   1. refuses a dirty tree, a branch other than `main`, an existing `v1.0.0` tag or a missing notarization profile;
+   2. runs `swift test`;
+   3. sets `CFBundleShortVersionString` to `1.0.0` and `CFBundleVersion` to the previous value plus one in `Resources/Info.plist`, commits "Release 1.0.0" and tags `v1.0.0`;
+   4. builds `build/Context Window.app` with `scripts/build-app.sh` and stops if it is ad-hoc signed;
+   5. re-signs `cw-hook`, then the app, with the hardened runtime and a secure timestamp;
+   6. zips the app, notarizes it with `xcrun notarytool submit --keychain-profile context-window --wait` and staples the ticket;
+   7. builds `build/ContextWindow-1.0.0.dmg` (UDZO, volume "Context Window", the app plus an `Applications` link), signs it, notarizes it and staples it;
+   8. verifies with `codesign --verify --deep --strict`, `spctl -a -vv` on the app, `spctl -a -vv -t install` on the DMG and `stapler validate` on both;
+   9. publishes into the site repo (`CW_SITE_DIR`, default `~/repos/context-window-site`; skipped with a message if its `public/` folder doesn't exist):
+      - copies the DMG to `public/releases/ContextWindow-1.0.0.dmg`;
+      - runs Sparkle's `generate_appcast --download-url-prefix https://contextwindow.arjit.me/releases/ -o public/appcast.xml public/releases`, which signs each DMG with the EdDSA key from the login keychain (allow the keychain prompt) and keeps older entries. A `ContextWindow-1.0.0.md` or `.html` next to the DMG becomes that version's release notes in the update window;
+      - writes `public/latest.json` as `{"version":"1.0.0","build":N,"dmg":"/releases/ContextWindow-1.0.0.dmg"}`, which the site's `/download` redirect reads;
+   10. prints the DMG's path, size and SHA-256 and the next steps.
+
+   Notarization usually takes a few minutes per submission. If Apple rejects one, the script prints the notary log and stops.
+3. Push the commit and the tag:
+
+   ```bash
+   git push origin main v1.0.0
+   ```
+
+4. In the site repo, review `git status` and `git diff public/appcast.xml public/latest.json`, commit "Context Window 1.0.0", push, and let Vercel deploy.
+5. Check `https://contextwindow.arjit.me/appcast.xml` lists the new version and build, and `https://contextwindow.arjit.me/download` downloads the new DMG. Installs of the previous version see the update within a day, or at once with Settings ▸ Check for Updates….
+
+### If a release fails after tagging
+
+The version commit and tag are made before the build, so a failed build or notarization leaves them behind (not pushed). Fix the problem, then drop them and run again:
+
+```bash
+git tag -d v1.0.0
+```
+
+```bash
+git reset --hard HEAD~1
+```
+
+## Dry run
+
+```bash
+scripts/release.sh --dry-run 0.9.0
+```
+
+The same build, signing, notarization and DMG, with the version applied only to the built bundle: `Resources/Info.plist` is left alone and nothing is committed or tagged. A dry run also works off `main` or with uncommitted changes (it warns), and without the notarization profile it stops after signing. It never writes into the site repo.
+
+## Signing
+
+`scripts/sign-app.sh` signs the app inside-out with the hardened runtime, as Sparkle documents for builds outside Xcode: `cw-hook`, Sparkle's `Installer.xpc`, `Downloader.xpc` (keeping its entitlements), `Autoupdate` and `Updater.app`, then `Sparkle.framework`, then the app. No `--deep`. `build-app.sh` calls it; `release.sh` calls it again with `--timestamp`.
+
+## Testing an update locally
+
+To try the update path without the site, build two versions whose copies use a test bundle id (so they don't share preferences with your installed app) and a localhost feed:
+
+1. For each of an old (say `0.9.0`, build `90`) and a new version (`0.9.1`, build `91`): `CW_VERSION=… CW_BUILD=… scripts/build-app.sh`, then in the built `Info.plist` set `CFBundleIdentifier` to `com.arjitj2.contextwindow.updatetest` and `SUFeedURL` to `http://127.0.0.1:8765/appcast.xml`, re-sign with `scripts/sign-app.sh "<identity>"`, and copy the app to a temp folder.
+2. Put the new version in a DMG in a `feed/` folder (`hdiutil create -volname "Context Window" -srcfolder <folder with the app> -format UDZO feed/ContextWindow-0.9.1.dmg`) and run `generate_appcast --download-url-prefix http://127.0.0.1:8765/ -o feed/appcast.xml feed`.
+3. `python3 -m http.server 8765 --bind 127.0.0.1` in `feed/`, then open the old copy. It checks at once, shows the Software Update window, and Install Update replaces and relaunches it as the new version.
+4. Quit the copy, stop the server and `defaults delete com.arjitj2.contextwindow.updatetest`. While connected to Claude Code, the copy refreshed `~/Library/Application Support/ContextWindow/bin/cw-hook` with its own; your installed app puts its own back the next time it launches.

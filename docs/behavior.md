@@ -1,0 +1,356 @@
+# How Context Window behaves
+
+This is the source of truth for what Context Window does. It describes current behavior in the present tense. When behavior changes, this file changes in the same commit.
+
+## What it's for
+
+When you send a prompt to a coding agent and wait, Context Window keeps you in your agentic workflow instead of drifting to another tab. On the thread you're waiting on, it offers a tiny keyboard-only game. Anywhere else, it shows a glance at your threads: what's working, what's done, what needs you, and how long your agents have been waiting on you. One key takes you straight back.
+
+## Two modes
+
+| You're… | Context Window shows |
+|---|---|
+| on a busy Claude or Codex thread | **Game mode**: a small game, with the status list under it |
+| on a *different* Claude or Codex thread, including a new, empty one | nothing, since you're doing useful work there |
+| in any other app (a browser, Slack, Messages, your editor…) | **Glance mode**: the status list alone, no game |
+
+"The app you're in" is the one macOS reports in front. When macOS reports none (or only its login window, as it sometimes does for a while after an app launches), the app owning the topmost window counts instead.
+
+The panel appears in a corner and never takes the keyboard on its own. Drag it by any spot that isn't a row, a board cell or a picker row to move it; it stays where you drop it while it's up, and appears in its corner again the next time. The **×** in its top-right corner hides it, the same as Esc, without needing the keyboard: before you press Space, Esc goes to the app behind it, and in Claude or Codex that stops the agent.
+
+## Game mode
+
+**It appears** when **all** of these are true:
+
+- **You're looking at a busy thread** in Claude or Codex.
+- **There's nothing for you to read.** The agent is thinking or running commands. While it writes its answer to you, the game stays away.
+- **It's at least 4 seconds into the turn.** Quick replies never trigger it.
+- **You've stopped typing for 4 seconds.** It never appears mid-sentence. Sending a prompt or a queued follow-up counts as your last keystroke, so the game appears about 4 seconds after you send.
+- **You haven't waved it away** for this thread (see Esc below), and it isn't paused.
+
+**Coming back to a busy thread** from somewhere else offers the game after about 1.5 seconds on it, so a passing glance doesn't trigger it.
+
+**It goes away** when:
+
+- **You switch to another thread** in Claude or Codex.
+- **You switch to another app.** Glance mode takes over.
+- **You type while it's showing.** It hides, and comes back once you've been quiet for 4 seconds if the thread is still busy.
+- **You press Esc** in the game, or click **×**. That means "not now": it stays away until you come back to that thread after being somewhere else.
+- **Nothing is working** and you're not playing. It lingers for 45 seconds, then slides away.
+- **You press Enter** to go back to a conversation.
+
+**⌃⌥Space** shows the game any time, whatever's running.
+
+## Glance mode
+
+**It appears** about 4 seconds after you switch to any app other than Claude or Codex, when at least one thread is working, done, or needs you, and you're not typing. With nothing working or ready, nothing shows.
+
+**It shows** the status list (below), plus a line on top whenever something is ready for you:
+
+> **Waiting on you for 3:20** · 2 ready
+
+That clock counts how long your agents have been idle, waiting on you. It starts when the oldest ready thread finished or started needing you, and restarts whenever you answer any agent: you send a prompt, or approve what a thread needed you for.
+
+**It goes away** when:
+
+- **You type in that app.** You're working there, so it stays away until a thread newly becomes ready, or until you go back to Claude or Codex.
+- **You press Esc** while it's focused, or click **×**: hidden until a thread newly becomes ready.
+- **You go back to Claude or Codex.** Game mode, or nothing, takes over.
+- **Nothing is working or ready anymore.**
+
+## Keys
+
+**In game mode**, while the game is showing and you haven't typed since it appeared, Space goes to the game even before you've clicked it. Space is the only key taken before the panel has the keyboard: Tab moves focus in the agent's message box, and `[` and `]` are characters you type.
+
+| Key | When | What it does |
+|---|---|---|
+| **Space** | Game showing, you haven't typed since it appeared | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays. On Sudoku, Minesweeper and Chess it only takes the keyboard. |
+| **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Sudoku, Minesweeper, Chess). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper and Chess are always kept as you left them. |
+| **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
+| **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |
+| **Esc** | The panel has the keyboard | Not now: hides the game while you stay on this thread |
+| **Click ×** | Any time | The same as Esc, keyboard or not |
+| **⌃⌥Space** | Any time | Shows the game, or hands the keyboard back if you're playing |
+
+The arrow keys do nothing in the arcade games; they move the cursor on Sudoku, Minesweeper and Chess. Tab, ⇧Tab, `[`, `]`, ↩ and Esc are panel keys on every game, the board games included. `[` and `]` match the typed character, so they work on any keyboard layout.
+
+Game mode has two key lines:
+
+- **The game's keys line**, centered right under the game, belongs to the current game: "space jump · hold to float" (Runner), "space drop" (Stacker), "space flap" (Flap), "space hold to rise" (Cave), "space reverse" (Orbit), "space stop" (Meter), "space flip" (Flip), "↑↓←→ move  1-9 fill  ⇧1-9 note  ⌘Z undo  ? hint" (Sudoku, playing, with two spaces between keys so it fits; a hint replaces it, see Sudoku), "1-3 start a puzzle" (Sudoku's level picker), "↑↓←→ move   x open   z flag" (Minesweeper, playing), "1-3 start a board" (Minesweeper's level picker, also after a mine), "↑↓←→ move  x pick/place  ? hint  1-3 level" (Chess, playing, with two spaces between keys so it fits; a hint replaces it, see Chess), "1-3 start a puzzle" (Chess's level picker) or "x next puzzle  1-3 level" (Chess, solved).
+- **The panel keys line**, at the bottom under the status list, is the same for every game and changes only with focus: "space play/focus" before the panel has the keyboard, and "tab game   [ ] scroll   ↩ go   esc hide" once it does.
+
+**In glance mode** no bare key is ever taken, because in a browser Space and the arrows scroll the page.
+
+| Key or action | What it does |
+|---|---|
+| **⌃⌥Space** | Focuses the list; press it again to hand the keyboard back |
+| **[ / ]** or **↑ / ↓** (once focused) | Pick a row |
+| **↩ Enter** (once focused) | Goes to the conversation marked ↩ |
+| **Esc** (once focused) | Hides glance until a thread newly becomes ready |
+| **Click a row** | Goes straight to that conversation |
+| **Click ×** | The same as Esc, keyboard or not |
+
+Once focused, the panel keys line reads "[ ] scroll   ↩ go   esc back". Before that it shows how to get in: "⌃⌥Space focus · or click a row".
+
+## The status list
+
+The same list appears under the game and on its own in glance mode, with at most three rows plus "… +N more". The panel grows and shrinks with it, so a short list leaves no empty space.
+
+1. **The thread you're waiting on**, the busy thread you were last on, is pinned first with ⏳ ("working 6:10").
+2. Then conversations that **need you** (amber **!**, "needs you 0:45"), then ones that are **done** (green **✓**, "done 3:20", oldest first), then other **working** ones (gray **●**, newest first).
+
+The time on each row is how long it has been in that state: working for, done for, or waiting on you for.
+
+**▸ … ↩** marks the selected row, where Enter goes. Unless you pick another row with **↑/↓**, that's:
+- one that needs you first;
+- then the thread you were waiting on, once it's done;
+- then the oldest done one;
+- otherwise the thread you're waiting on.
+
+The list scrolls to keep the selected row visible. Your pick resets to the default whenever the panel hides.
+
+A ready conversation leaves the list when you open it from Context Window (Enter or a click), or when you're on it yourself in Claude or Codex once the panel is gone (after Esc, or once it slides away). A conversation that has shown no activity for 10 minutes is dropped from "working".
+
+The menu bar icon is a small window outline with its bottom-right corner filled in: the panel in its screen corner. It follows the menu bar's light or dark appearance. When conversations are ready, their count appears beside it; with none ready it's the icon alone. Its menu:
+
+- the count of working and ready conversations
+- **Pause** / **Resume**: while paused, the game doesn't appear on its own
+- **Show a game now**
+- **Settings** ▸ (see [Settings](#settings))
+- **Report a problem…**: opens a new GitHub issue in your browser, filled in with the Context Window and macOS versions. Nothing from your Mac is attached; the issue says where `debug.log` is if you choose to add from it.
+- **Quit Context Window**
+
+Holding ⌥ while opening the menu adds **Probe Claude** and **Probe Codex** (90-second debug recordings of what Context Window reads from each app's window).
+
+## The games
+
+In game mode the panel reads, top to bottom: the game's title on the left with its status on the right (score · best for the arcade games), the game, the game's keys line, a thin divider, the status list, and the panel keys line. The panel is taller while a board game (Sudoku, Minesweeper or Chess) is up, to fit its board, and grows from the edge nearest its corner (also when you've dragged it somewhere else).
+
+The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Sudoku → Minesweeper → Chess, wrapping around. The first seven are arcade games, over within one wait. Sudoku, Minesweeper and Chess are board games, played a few moves per wait: the next wait opens on the same board. All three take the keyboard the same way, dim under "Space to play" until the panel has it, take mouse clicks, and confirm ⌘N before abandoning a board; Sudoku and Minesweeper keep their time only while you play.
+
+Each arcade game waits for your first key, and a key after game over restarts at once. Switching games keeps each run paused where you left it; the first Space after coming back only continues it. A paused run is kept until you quit Context Window.
+
+- **Runner:** jump over obstacles that speed up gradually. Hold Space for a longer, floatier hang at the same height.
+- **Stacker:** drop sliding blocks onto a tower. Overhang is trimmed off, and a drop within 2 px counts as perfect. It speeds up gently and stops getting faster after about 17 blocks.
+- **Flap:** fly through gaps. Each gap is about two flaps tall and sits in the middle of the screen, never hugging the ground or the top. Hitting the ground or a pipe ends the run; the top just stops you.
+- **Cave:** hold Space to rise, let go to sink, through a scrolling tunnel. The walls wind in smooth bends that are always steep enough to follow, and the tunnel narrows from 96 px to 48 px over about 40 s while it speeds up gently. Touching a wall ends the run; the score is distance.
+- **Orbit:** a dot circles a ring; Space reverses it. Obstacles appear on the ring, about half of them close to the dot so staying in one spot isn't safe, and always well apart from each other. Each shows as a small warning for 0.6 s, then are deadly until they vanish about 3 s after appearing. The score is the number of obstacles dodged: each one that vanishes without catching the dot. The dot speeds up and obstacles come more often over about 40 s.
+- **Meter:** a needle sweeps back and forth across a gauge; Space stops it. Stopping inside the highlighted zone scores a point and moves the zone somewhere else, a little narrower, with the needle a little faster; stopping outside it ends the run.
+- **Flip:** run along the floor or the ceiling; Space flips gravity, only from a surface. Obstacles come on both surfaces, always far enough apart to flip between them. Over about 45 s the run speeds up and tightens: obstacles come closer together, switch surfaces more often and get longer. Hitting one ends the run; the score is distance.
+
+Context Window remembers your last game (it reopens on it, the board games included), your best score per arcade game, and your last 50 runs.
+
+### Sudoku
+
+A 9×9 board of 23 px cells, with heavier lines around each 3×3 box. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt the arcade games show; Space or a click takes the keyboard. Every puzzle has exactly one solution and is made on your Mac in the background, graded by the solving techniques it needs:
+
+- **easy:** naked and hidden singles only;
+- **medium:** also needs locked candidates (pointing or claiming) or naked or hidden pairs;
+- **hard:** also needs at least one of naked or hidden triples, X-wing, XY-wing or swordfish, and these always finish it: a hard puzzle never needs chains or trial and error.
+
+A puzzle that needs more than the hard techniques is never handed out. A ready puzzle saved in `sudoku.json` that no longer grades as its level is discarded when Context Window starts, and a fresh one is made; a puzzle in progress is kept.
+
+One puzzle per level is made ahead of time and kept, so starting one is instant. Making a puzzle never holds up the panel; a level whose puzzle isn't ready yet reads "making…" on the picker, and picking it starts it as soon as it's made.
+
+**The board.** Clues are bold and bright and can't be changed. Your entries are blue. An entry that repeats a digit in its row, column or box is red; a wrong digit that breaks no rule isn't marked, since the solution is never shown. Pencil marks are small grey digits inside the cell, digit *n* in position *n*. The cursor is an outlined cell with its row, column and box lightly shaded, shown while the panel has the keyboard. The header reads the time and the cells left, e.g. "12:41 · 38 left".
+
+**Keys** (once the panel has the keyboard):
+
+| Key | What it does |
+|---|---|
+| **↑ ↓ ← →** | Move the cursor; it stops at the edges |
+| **1–9** | Place that digit, replacing the cell's pencil marks. The same digit again clears it. Placing a digit also removes it from the pencil marks in its row, column and box |
+| **⇧1–9** | Toggle that pencil mark (empty cells only) |
+| **Delete, 0** | Clear the cell: its entry, or else all its pencil marks |
+| **⌘Z / ⇧⌘Z** | Undo / redo, up to 200 moves back, across waits and restarts. Undoing a placement brings back the pencil marks it cleared |
+| **?** (⇧/) | A nudge toward the next logical step, in place of the keys line. **?** again also lights up where to look. See *Hints* below |
+| **⌘N** | The header turns amber: "Abandon this puzzle? ⌘N again to confirm", and the board dims. ⌘N again discards the puzzle (it isn't counted) and shows the level picker. Any board key cancels and does nothing else; a panel key, hiding the panel or switching games cancels it too |
+| **1 / 2 / 3** (picker) | Start an easy / medium / hard puzzle |
+
+Digits are matched by key, top row and keypad alike, so ⇧ never turns them into symbols. **?** is matched by the typed character, like `[` and `]`, so it works on any keyboard layout. Digits on clues, and pencil marks on filled cells, do nothing.
+
+**Hints.** **?** replaces the keys line under the board with a short nudge toward the next logical step, e.g. "Look for a 3 in row 9". The nudge stays until the board changes (a fill, an erase, a pencil mark, undo or redo); moving the cursor keeps it. **?** again, while the nudge shows, gives the cells where to look a faint yellow wash. Rows are numbered 1–9 top to bottom, columns 1–9 left to right, and boxes 1–9 left to right, then top to bottom (box 1 top-left, box 5 the middle, box 9 bottom-right).
+
+The nudge is the simplest step available, trying the techniques in the grader's order: naked singles, hidden singles, locked candidates, naked and hidden pairs, naked and hidden triples, X-wing, XY-wing, swordfish. It works from the clues and your entries, with candidates worked out from scratch; your pencil marks are ignored. What it says, and what the second **?** lights up:
+
+| Step | Nudge | Lit up |
+|---|---|---|
+| Naked single | "One cell in box 6 has only one option" | that cell |
+| Hidden single | "Look for a 3 in row 9" (or a column or box) | that cell |
+| Locked candidates | "Look for locked 4s in box 1" (the box for pointing, the row or column for claiming) | that box, row or column |
+| Naked / hidden pair | "Look for a pair in column 4" / "Look for a hidden pair in box 5" | that row, column or box |
+| Naked / hidden triple | "Look for a triple in row 1" / "Look for a hidden triple in row 1" | that row, column or box |
+| X-wing | "Look for an X-wing on 7s" | its four cells |
+| XY-wing | "Look for an XY-wing around box 5" (the middle cell's box) | its three cells |
+| Swordfish | "Look for a swordfish on 7s" | its cells |
+
+If any of your entries differs from the solution, the nudge is "One of your numbers is wrong", without saying which, and nothing lights up. When none of these techniques finds a step, it reads "No simple step from here". Hints are never saved or counted, and change no times or stats.
+
+**Mouse.** Clicking a cell moves the cursor there; clicking a level row on the picker starts that level. Either one takes the keyboard, like Space.
+
+**The timer** counts only while the board is on screen and the panel has the keyboard, and stops after 60 seconds with no key or click in the panel, so walking away doesn't spoil a time. Taking the keyboard counts as activity, so it runs from the moment you're in.
+
+**The level picker** shows the first time, after a solve, and after abandoning: "✓ Solved in 23:15 · medium" (right after a solve), "Next puzzle?", then one row per level with its solved count and best time, e.g. "1  easy     12 solved · best  6:42". The header reads the total solved. A puzzle is solved when all 81 cells are filled with no clashes.
+
+When the thread you're waiting on finishes mid-puzzle, nothing changes in Sudoku: its row turns green (or amber when it needs you) and ↩ goes there. The puzzle waits for the next time.
+
+### Minesweeper
+
+Open every cell that isn't a mine. Each open cell shows how many of its eight neighbours are mines. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click takes the keyboard.
+
+| Level | Board | Mines |
+|---|---|---|
+| easy | 9×9 | 10 |
+| medium | 12×12 | 22 |
+| hard | 16 wide × 12 tall | 36 |
+
+Cells are 20 pt, so the hard board is 320 pt wide. The game area is the same height for every level (room for 12 rows), so the panel doesn't change size between boards.
+
+**No guessing.** Every board has one cell softly marked with an accent ring: open it first. It is always a zero, so it opens an area, and from there the whole board can be cleared by logic alone, never a guess:
+
+- a number whose flags already match it means its other neighbours are safe; a number with exactly as many closed neighbours as mines left means they're all mines;
+- two numbers that share closed cells can settle the cells only one of them touches (for example a 1 beside a 1 against a wall, or a 1-2-1);
+- near the end, the count of mines left: no mines left means every closed cell is safe, as many mines as closed cells means they're all mines, and numbers that between them need every mine left clear everything else.
+
+Each board is made in the background: a random board with no mine on or around the marked cell, checked by a solver that plays from that cell with only those rules and sees only what you see; a board it can't finish is thrown away and another made. One board per level is made ahead of time and kept, so starting one is instant; a level whose board isn't ready yet reads "making…" on the picker, and picking it starts it as soon as it's made. A ready board saved in `minesweeper.json` that isn't a valid no-guess board for its level is discarded when Context Window starts, and a fresh one is made. Opening any other cell first is allowed, but it's a guess.
+
+**The board.** Closed cells are slightly raised and lighter; open cells are flat and darker, with their number in a calm colour (1 blue, 2 green, 3 coral, 4 lavender, 5 amber, 6 teal, 7 and 8 grey); open zeros are blank. A flag is a small orange pennant. The cursor is an outlined cell with its row and column lightly shaded, shown while the panel has the keyboard; it starts on the marked cell. The header reads the mines left (mines minus flags, below zero with too many flags) and the time, e.g. "28 mines · 1:23".
+
+**Keys** (once the panel has the keyboard):
+
+| Key | What it does |
+|---|---|
+| **↑ ↓ ← →** | Move the cursor; it stops at the edges |
+| **x** | Open the cell. Opening a zero opens every cell around it, spreading across connected zeros. On an open number whose flags around it match it, opens all its other closed neighbours (a chord). Does nothing on a flag |
+| **z** | Flag or unflag a closed cell |
+| **⌘N** | The header turns amber: "Abandon this board? ⌘N again to confirm", and the board dims. ⌘N again discards the board (it isn't counted) and shows the level picker. Any board key cancels and does nothing else; a panel key, hiding the panel or switching games cancels it too |
+| **1 / 2 / 3** (picker) | Start an easy / medium / hard board |
+
+`x` and `z` are matched by key position (side by side on the bottom row), digits by key, top row and keypad alike.
+
+**Mouse.** Clicking a cell opens it, or chords on an open number; right-clicking or ⌃-clicking a cell flags or unflags it. Either moves the cursor there. Clicking a level row on the picker starts that level. Any of these takes the keyboard, like Space.
+
+**A mine.** Opening a mine (only possible by guessing, or by chording with a wrong flag) ends the board: every mine shows, the one opened is marked red, and a flag on a safe cell is crossed out. The board dims and the level picker is laid over it on a see-through card headed "Boom." in red, so the board still shows behind it; the keys line reads "1-3 start a board". The board counts as played, not won. 1, 2 or 3, or a click on a level row, start that level straight away; any other key or a click elsewhere on the board takes the board away, leaving the picker on its own.
+
+**Clearing the board** (every safe cell open; flags aren't needed) shows the level picker with "✓ Cleared in 1:23 · medium · best 1:10".
+
+**The timer** counts only while the board is being played, on screen with the panel keyboard, and stops after 60 seconds with no key or click in the panel, as on Sudoku. It doesn't count on the picker, during an abandon confirmation, or after a mine.
+
+**The level picker** shows the first time, after a clear, after a mine and after abandoning: "Next board?", then one row per level with boards won out of played and the best time, e.g. "1  easy       3/5 won · best  0:42". The header reads the total cleared.
+
+### Chess
+
+Chess puzzles: find the winning line. Each puzzle is a position from a real game where the side to move has a tactic. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click takes the keyboard.
+
+**The puzzles** are 3,000 from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (public domain, CC0), 1,000 per level, all well liked and much played, with solutions of one to four of your moves:
+
+| Level | Lichess rating |
+|---|---|
+| easy | below 1200 |
+| medium | 1200–1699 |
+| hard | 1700–2199 |
+
+They ship inside the app and load in the background when Context Window starts; until then the picker's rows read "loading…", and a level picked meanwhile starts as soon as they're in. Each puzzle is drawn at random from its level, skipping ones you've already played, until the level's 1,000 run out; then they start over.
+
+**Playing.** A puzzle opens with the opponent's move just played (its two squares tinted). You play the side to move, from the bottom of the board: the board is flipped when you play black. Find each of your moves in the solution:
+
+- the solution's move is right; so is any other move that gives checkmate, which also ends the puzzle;
+- after a right move, the opponent's reply plays about 0.3 s later, so you see your move land first (acting on the board sooner plays it at once);
+- a legal move that isn't right is "not it, try again" (the header turns orange): the board stays as it was, and you keep trying, but the puzzle no longer counts as solved first try;
+- a move that isn't legal isn't made;
+- a pawn reaching the last rank becomes the solution's piece when it's the solution's move, otherwise a queen.
+
+After your last move the header reads "solved" (in green) and the final position stays up; `x` or a click on the board goes on to the next puzzle of the same level, 1–3 to that level, and ⌘N to the level picker.
+
+**The board** has muted slate squares, with rank numbers down the left and file letters along the bottom. Pieces are solid shapes: white pieces light with dark lines, black pieces dark with light lines. The last move is tinted, a king in check sits on a red disc, a picked-up piece is outlined in white with dots on the squares it can go to (rings on captures), and the cursor is an accent outline with its rank and file lightly shaded, shown while the panel has the keyboard. It starts on your king. The header reads the level, whose move it is and your current streak, e.g. "medium · your move: white · streak 3", shortened to fit.
+
+**Keys** (once the panel has the keyboard):
+
+| Key | What it does |
+|---|---|
+| **↑ ↓ ← →** | Move the cursor, in screen directions; it stops at the edges |
+| **x** | Pick up your piece under the cursor; with one picked up, put it down on the cursor's square (the move), pick up another of yours instead, or put it back (on its own square, or on a square it can't reach) |
+| **?** | Names the piece to move: "Move your knight" replaces the keys line. A second `?` washes its square and its target in yellow. The hint stays until your next right move; a hinted puzzle doesn't count as solved first try |
+| **⌘N** | The header turns amber: "Abandon this puzzle? ⌘N again to confirm", and the board dims. ⌘N again gives the puzzle up (it ends your streak) and shows the level picker. Any board key cancels and does nothing else; a panel key, hiding the panel or switching games cancels it too |
+| **1 / 2 / 3** | Start an easy / medium / hard puzzle: on the picker, on a solved board, or in the middle of a puzzle, which switches straight to the new one. A puzzle you've touched (a move, a wrong move or a hint) counts as given up and ends that level's streak; one you haven't touched is just left |
+
+`?` matches the typed character, so it works on any keyboard layout.
+
+**Mouse.** Click one of your pieces, then the square to move it to. Clicking another of your pieces picks that one up instead; clicking an empty square it can't reach, or the piece itself, puts it back. A click also moves the cursor there. Clicking a level row on the picker starts that level. Any of these takes the keyboard, like Space.
+
+**Stats.** Per level: puzzles played (each one started), solved first try (no wrong move, no hint), and the current streak of first-try solves; a wrong move or hint ends the streak when that puzzle is solved, giving up ends it at once. The best streak is kept too.
+
+**The level picker** shows the first time and after giving up: "Next puzzle?", then one row per level, e.g. "2  medium  12 · 8 first try · streak 3", or "1  easy     0 played". The header reads the total played.
+
+## Which conversations it sees
+
+| | Supported | How it knows what's happening |
+|---|---|---|
+| **Claude Desktop, local Code threads** | Yes | Claude Code hooks on your Mac (prompt sent, command started/finished, needs permission, done), plus the thread's transcript and Claude's screen for "writing to you" vs "working quietly". Side sessions that another thread started (shown under that thread in Claude's sidebar) don't get rows of their own. |
+| **Claude Desktop, cloud threads** | Yes, with cloud threads turned on | Claude's sidebar status ("Running", "Unread response"), read through macOS Accessibility, plus the open thread's screen. "Running" must hold for 3 seconds before it counts. The open thread's screen counts only once Context Window knows which sidebar row it is, so every cloud thread has exactly one row. |
+| **Codex Desktop, local threads** | Yes | Codex's session logs on your Mac. Subagents a thread spawns are part of that thread's turn and don't get rows of their own. |
+| **Codex cloud tasks** | Yes, with cloud threads turned on | Codex's sidebar "Working" status, read through macOS Accessibility. "Working" must hold for 3 seconds before it counts, and a task is done when its row stays but "Working" is gone. |
+| Claude Code / Codex in a terminal | No | Ignored on purpose |
+
+Both modes behave the same for every supported kind of conversation; only the way Context Window learns about them differs. Which Claude thread you're looking at comes from Claude Desktop's own log, for local and cloud threads alike. Which Codex thread you're looking at comes from the Codex window's title.
+
+Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, and any Claude thread whose id isn't known, are opened by clicking their row in the app's sidebar.
+
+**Known gaps:**
+- For Claude cloud threads and Codex cloud tasks, the sidebar's "needs you" label hasn't been seen yet, so a cloud approval prompt may show as working.
+- Codex shows no "writing to you" signal, so on a Codex cloud task the game may appear while Codex is writing its answer.
+- Codex cloud tasks are known by their title. When Codex renames a task mid-run, it briefly appears under both names, and the old name is dropped without counting as done.
+- Cloud threads and tasks are only seen while their app is running, and only those listed in its sidebar.
+
+## Setup and permissions
+
+- **Connect to Claude Code** (first launch, or menu bar icon → Settings ▸ Connect to Claude Code…): adds five hooks to `~/.claude/settings.json`. It shows the exact change first, backs up the old file, and never touches other hooks. Disconnect removes only its own entries. The hooks run a copy of `cw-hook` in `~/Library/Application Support/ContextWindow/bin/`; at launch, while connected, Context Window replaces that copy whenever it differs from the one inside the app, so a replaced or updated app keeps its hook current.
+- **Cloud threads** (menu bar icon → Settings ▸ Turn on cloud threads…): covers Claude cloud threads and Codex cloud tasks. Needs the macOS **Accessibility** permission. Context Window uses it to read the window structure of Claude Desktop and Codex, and to click a thread in their sidebars only when you press Enter to go back to it.
+- **Codex:** no setup needed; Context Window reads Codex's session logs.
+
+## What it stores
+
+Everything stays on your Mac (the only thing it fetches from the internet is the update check; see [Updates](#updates)), in `~/Library/Application Support/ContextWindow/`:
+
+- `events.jsonl`: hook events, holding only the event name, session ID, transcript path and notification type. No prompts or tool output.
+- `games.json`: your last game, best scores and last 50 runs.
+- `sudoku.json`: the Sudoku puzzle in progress (clues, solution, entries, pencil marks, level, time and the last 200 moves; not hints), the ready-made next puzzle for each level, and solved counts and best times per level. Every move is saved at once; the running time is saved every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `sudoku.json.bad` and Sudoku starts fresh. Deleting the file resets Sudoku.
+- `minesweeper.json`: the Minesweeper board in progress (its mines, the marked start cell, open cells, flags, cursor and time), the ready-made next board for each level, and boards played, won and the best time per level. Every move is saved at once; the running time every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `minesweeper.json.bad` and Minesweeper starts fresh. Deleting the file resets Minesweeper.
+- `chess.json`: the chess puzzle in progress (the puzzle, the moves made, whether it was missed or hinted, and the cursor; not the hint itself), the puzzles played per level since its pool last started over, and played, solved-first-try, streak and best-streak counts per level. Every move is saved at once, and again when Context Window quits. A file that can't be read, or whose moves don't replay on its puzzle, is moved aside to `chess.json.bad` and Chess starts fresh. Deleting the file resets Chess.
+- `debug.log`: one line per change in what Context Window sees and decides, with thread titles shortened. It resets past 512 KB.
+- `config.json`: your settings, if you've edited them.
+
+It never takes screenshots or recordings. The window structure of Claude Desktop and Codex is read about once a second, reduced in memory to thread titles, statuses and a few flags, then discarded.
+
+## Updates
+
+Context Window updates itself with [Sparkle](https://sparkle-project.org).
+
+- **Automatic check:** once a day it fetches `https://contextwindow.arjit.me/appcast.xml`, the list of released versions. A launch more than a day after the last check (or the first launch) checks right away. When a newer version is listed, Sparkle shows its Software Update window (release notes, **Install Update**, **Remind Me Later**, **Skip This Version**) without taking focus from the app you're in. Nothing is downloaded or installed until you choose Install Update.
+- **Check for Updates…** (menu bar icon → Settings) checks right away and says when you're up to date. It's greyed out while a check or an install is running.
+- **Automatically check for updates** (menu bar icon → Settings) is checked by default; turning it off stops the daily check. Sparkle keeps the choice in Context Window's preferences.
+- **Installing:** Sparkle downloads the DMG from `https://contextwindow.arjit.me/releases/`, checks its EdDSA signature against the public key built into the app and that it's signed by the same developer, replaces the app where it is, and relaunches it. A download that fails either check isn't installed.
+- **What's sent:** an ordinary HTTPS request for the appcast and, when you install, for the DMG. Its User-Agent names Context Window, its version and Sparkle's version (Sparkle's default). Sparkle's system profiling is off, so no Mac model, macOS version, CPU or language details are sent, and nothing else about you or your conversations is.
+
+## Settings
+
+The menu bar icon's **Settings** submenu holds, re-read each time the menu opens:
+
+- **Corner** ▸ Top left, Top right, Bottom left or Bottom right, with a checkmark on the current one. It's saved to `config.json` and used the next time the panel appears.
+- **Open at login**, checked while Context Window is a login item. Choosing it registers or unregisters the login item. When macOS needs your approval first, the item reads "Open at login (needs approval in Login Items)", and choosing it opens Login Items in System Settings.
+- **Connect to Claude Code…**, or **Disconnect from Claude Code** while connected.
+- **Turn on cloud threads…**, or a checked, greyed-out **Cloud threads** once Accessibility is granted.
+- **Check for Updates…** and **Automatically check for updates** (checked while the daily check is on); see [Updates](#updates).
+- **Edit config file…** and **Show debug log in Finder**.
+- the Context Window version and build, greyed out.
+
+Menu bar icon → Settings ▸ Edit config file… opens `config.json`:
+
+| Key | Default | |
+|---|---|---|
+| `popupDelaySeconds` | `4` | how far into a turn the game may appear |
+| `hotKeyCode` / `hotKeyModifiers` | Space / ⌃⌥ | the global hotkey |
+| `corner` | `bottomRight` | where the game sits: `topLeft`, `topRight`, `bottomLeft` or `bottomRight` (anything else reads as `bottomRight`) |
+| `spaceToPlay` | `true` | whether Space goes to the game while it's showing (game mode only) |
+
+Restart Context Window after editing the file by hand.

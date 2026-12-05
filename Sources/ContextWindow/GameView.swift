@@ -1,0 +1,351 @@
+import AppKit
+import ContextWindowCore
+import ContextWindowGames
+
+/// Draws and drives the current game. Games only advance while the panel is key (the user is playing).
+/// Each game keeps its run while you're on another one: the run pauses, and the first Space back continues it.
+final class GameView: NSView {
+    /// Height reserved at the bottom of the panel for the queue strip.
+    /// Game mode shows the game above the list; glance mode is the list alone (no game, no game keys).
+    var mode: PanelMode = .game { didSet { needsDisplay = true } }
+
+    /// Height of the status list below the game area (it varies with the number of rows).
+    var stripHeight: CGFloat = 61 { didSet { needsDisplay = true } }
+
+    var hintText = "⌃⌥Space to play" { didSet { needsDisplay = true } }
+    var onReturn: (() -> Void)?
+    var onEscape: (() -> Void)?
+    /// ↑/↓: move the status list selection (-1 up, +1 down).
+    var onMoveSelection: ((Int) -> Void)?
+
+    /// Called when the current game changes (the panel's height depends on it).
+    var onGameChanged: (() -> Void)?
+    /// A click on the board or a picker row: take the keyboard into the panel, as Space does.
+    var onTakeFocus: (() -> Void)?
+
+    /// The arcade games, then the board games (Sudoku, Minesweeper, Chess) at the end of the rotation.
+    private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1)]
+    /// The board games, in rotation order after the arcade games. They take the keyboard and mouse, have no run
+    /// to pause (each keeps its board as you left it), and make the panel taller. Set by the app at init.
+    private let boards: [PanelBoard]
+    private var rotation: GameRotation
+    private var current: Int { rotation.current }
+    /// The board game that's up, if the current game is one.
+    private var board: PanelBoard? { current >= games.count ? boards[current - games.count] : nil }
+    /// Last game, best scores and run history (games.json). Set by the app; restores the last game played.
+    var memory: GameMemory? {
+        didSet {
+            if let last = memory?.lastGame, let index = titles.firstIndex(of: last) {
+                rotation = GameRotation(count: titles.count, current: index)
+                onGameChanged?()
+            }
+            needsDisplay = true
+        }
+    }
+    private var titles: [String] { games.map { type(of: $0).title } + boards.map { type(of: $0.game).title } }
+    private var lastTimestamp: CFTimeInterval?
+    private var link: CADisplayLink?
+    private var keyObservers: [NSObjectProtocol] = []
+
+    /// Header + game + the game's keys line, for the current game (the status list goes under it).
+    var gameAreaHeight: CGFloat {
+        board.map { Self.headerHeight + $0.areaHeight + Self.keysLineHeight } ?? GamePanel.gameHeight
+    }
+
+    init(frame: NSRect, boards: [PanelBoard]) {
+        self.boards = boards
+        rotation = GameRotation(count: games.count + boards.count)
+        super.init(frame: frame)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var isFlipped: Bool { false }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        link?.invalidate()
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
+        keyObservers = []
+        guard let window else { return }
+        let link = displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        // A board game's timer runs only while the panel has the keyboard: taking it counts as activity,
+        // and losing it (hiding, handing back) saves the time and takes down an abandon confirm.
+        keyObservers = [
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                guard let self, self.mode == .game else { return }
+                self.board?.game.noteActivity(now: Date())
+            },
+            NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                for board in self.boards { board.game.leave(now: Date()) }
+                self.needsDisplay = true
+            },
+        ]
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        defer { lastTimestamp = link.timestamp }
+        guard let last = lastTimestamp else { return }
+        if let board {
+            if window?.isKeyWindow == true, mode == .game { board.game.tick(link.timestamp - last, now: Date()) }
+        } else if window?.isKeyWindow == true, mode == .game, !rotation.isPaused(current) {
+            let wasOver = games[current].isOver
+            games[current].step(dt: link.timestamp - last)
+            if !wasOver, games[current].isOver {
+                memory?.record(score: games[current].score, game: type(of: games[current]).title)
+            }
+        }
+        needsDisplay = true
+    }
+
+    // MARK: Keys
+
+    override func keyDown(with event: NSEvent) {
+        let action = PanelKeys.action(keyCode: event.keyCode, characters: event.characters,
+                                      shift: event.modifierFlags.contains(.shift), mode: mode)
+        if let game = board?.game, mode == .game {
+            // Panel keys stay panel keys on a board game; everything else goes to the board.
+            if action != nil {
+                game.panelKey(now: Date())
+            } else {
+                let flags = event.modifierFlags
+                if !game.key(keyCode: event.keyCode, characters: event.characters, command: flags.contains(.command),
+                             shift: flags.contains(.shift), now: Date()) {
+                    super.keyDown(with: event)
+                }
+                needsDisplay = true
+                return
+            }
+        }
+        switch action {
+        case .play:                                          // key repeat ignored: hold = floatier jump, not auto-hops
+            if !event.isARepeat { press() }
+        case .nextGame: switchGame(by: 1)
+        case .previousGame: switchGame(by: -1)
+        case .pickUp: onMoveSelection?(-1)
+        case .pickDown: onMoveSelection?(1)
+        case .go: onReturn?()
+        case .back: onEscape?()
+        case nil: super.keyDown(with: event)
+        }
+        needsDisplay = true
+    }
+
+    /// A board's ⌘ keys (Sudoku's ⌘Z, ⇧⌘Z, ⌘N; Minesweeper's ⌘N) can arrive here instead of keyDown
+    /// in a non-activating panel: route them to the board too.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let shift = event.modifierFlags.contains(.shift)
+        guard mode == .game, window?.isKeyWindow == true, let game = board?.game,
+              event.modifierFlags.contains(.command), game.usesCommandKey(keyCode: event.keyCode, shift: shift)
+        else { return super.performKeyEquivalent(with: event) }
+        game.key(keyCode: event.keyCode, characters: nil, command: true, shift: shift, now: Date())
+        needsDisplay = true
+        return true
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// A board game: a click on a cell or picker row does what the board says (Sudoku moves its cursor,
+    /// Minesweeper opens or flags), taking the keyboard first. Anywhere else, the mouse drags the panel.
+    override func mouseDown(with event: NSEvent) {
+        let button: BoardClick = event.modifierFlags.contains(.control) ? .controlLeft : .left
+        guard boardClick(event, button: button) else { return dragPanel(event) }
+    }
+
+    /// A right-click on a board game (Minesweeper flags with it).
+    override func rightMouseDown(with event: NSEvent) {
+        guard boardClick(event, button: .right) else { return super.rightMouseDown(with: event) }
+    }
+
+    /// Runs what a click does on the current board game; false if it isn't one or the click hits nothing.
+    private func boardClick(_ event: NSEvent, button: BoardClick) -> Bool {
+        guard mode == .game, let board else { return false }
+        let point = convert(event.locationInWindow, from: nil)
+        guard let action = board.clickAction(at: point, in: gameRect, button: button) else { return false }
+        onTakeFocus?()
+        action(Date())
+        needsDisplay = true
+        return true
+    }
+
+    private func dragPanel(_ event: NSEvent) {
+        (window as? GamePanel)?.drag(with: event)
+    }
+
+    /// Acts in the current game, as if Space were pressed inside the panel.
+    func pressCurrentGame() {
+        press()
+        needsDisplay = true
+    }
+
+    /// Space: continues a paused run (and does nothing else), otherwise acts in the game.
+    /// On a board game, Space only takes the keyboard (it does nothing on the board).
+    private func press() {
+        if let board {
+            rotation.resume()
+            board.game.panelKey(now: Date())
+            return
+        }
+        if rotation.resume() { return }
+        games[current].press()
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if event.keyCode == 49, current < games.count, !rotation.isPaused(current) { games[current].release() }
+    }
+
+    func switchGame(by delta: Int) {
+        board?.game.leave(now: Date())
+        if delta >= 0 { rotation.next() } else { rotation.previous() }
+        if let board {
+            // A board game has no run to pause: it's saved as it is, and is back the moment it's shown.
+            rotation.resume()
+            if window?.isKeyWindow == true { board.game.noteActivity(now: Date()) }
+        } else if !games[current].isStarted || games[current].isOver {
+            // Only a run in progress has anything to continue; a fresh or finished game takes Space as usual.
+            rotation.resume()
+        }
+        memory?.lastGame = titles[current]
+        onGameChanged?()
+    }
+
+    // MARK: Drawing
+
+    /// Where the header's right-hand status ends, leaving room for the × button in the corner.
+    static let headerRightInset: CGFloat = 46
+
+    /// Height of the header line above the game.
+    static let headerHeight: CGFloat = 34
+    /// Height of the game's keys line between the game and the status list.
+    static let keysLineHeight: CGFloat = 22
+
+    private var gameRect: NSRect {
+        NSRect(x: 12, y: stripHeight + Self.keysLineHeight, width: bounds.width - 24,
+               height: bounds.height - stripHeight - Self.keysLineHeight - Self.headerHeight)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard mode == .game else { return }
+        if let board {
+            drawBoard(board)
+            return
+        }
+        let game = games[current]
+        let isKey = window?.isKeyWindow == true
+        let area = gameRect
+        let scale = min(area.width / GameWorld.width, area.height / GameWorld.height)
+        let origin = NSPoint(x: area.midX - GameWorld.width * scale / 2, y: area.minY)
+
+        let box = NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y, width: GameWorld.width * scale, height: GameWorld.height * scale),
+                               xRadius: 6, yRadius: 6)
+        NSColor.black.withAlphaComponent(0.12).setFill()
+        box.fill()
+
+        // Obstacles spawn off to the right of the play area; clip so they only appear once inside it.
+        NSGraphicsContext.saveGraphicsState()
+        box.addClip()
+        for shape in game.shapes() {
+            color(for: shape.kind).setFill()
+            let r = NSRect(x: origin.x + shape.x * scale, y: origin.y + shape.y * scale, width: shape.w * scale, height: shape.h * scale)
+            NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let title = type(of: game).title
+        let best = memory?.best(title) ?? 0
+        text(title, at: NSPoint(x: 14, y: bounds.height - 24), size: 12, weight: .semibold)
+        text("\(game.score)  ·  best \(max(best, game.score))", at: NSPoint(x: bounds.width - Self.headerRightInset, y: bounds.height - 24),
+             size: 12, weight: .regular, alignRight: true)
+
+        drawKeysLine(game.keyHints, centeredAt: area.midX, y: stripHeight + 5)
+        NSColor.separatorColor.setFill()
+        NSRect(x: 14, y: stripHeight, width: bounds.width - 28, height: 1).fill()
+
+        let center = NSPoint(x: area.midX, y: area.midY)
+        if !isKey {
+            text(hintText, at: center, size: 13, weight: .semibold, centered: true)
+        } else if rotation.isPaused(current) {
+            text("Paused · Space to continue", at: center, size: 13, weight: .semibold, centered: true)
+        } else if game.isOver {
+            text("Game over · Space to retry", at: center, size: 13, weight: .semibold, centered: true)
+        } else if !game.isStarted {
+            text("Space to start", at: center, size: 13, weight: .semibold, centered: true)
+        }
+    }
+
+    private func drawBoard(_ board: PanelBoard) {
+        let area = gameRect
+        board.drawHeader(left: NSPoint(x: 14, y: bounds.height - 24), rightX: bounds.width - Self.headerRightInset)
+        let isKey = window?.isKeyWindow == true
+        if isKey {
+            board.draw(in: area, isKey: true)
+        } else {
+            // Before the panel has the keyboard: the board stays readable but dimmed, under the same
+            // "Space to play" prompt the arcade games show, so it's clear keys won't reach it yet.
+            let context = NSGraphicsContext.current?.cgContext
+            context?.setAlpha(0.4)
+            context?.beginTransparencyLayer(auxiliaryInfo: nil)
+            board.draw(in: area, isKey: false)
+            context?.endTransparencyLayer()
+            context?.setAlpha(1)
+            drawPrompt(hintText, centeredAt: NSPoint(x: area.midX, y: area.midY))
+        }
+        drawKeysLine(board.game.keyHints, gap: board.game.keyGap, centeredAt: area.midX, y: stripHeight + 5)
+        NSColor.separatorColor.setFill()
+        NSRect(x: 14, y: stripHeight, width: bounds.width - 28, height: 1).fill()
+    }
+
+    /// A short line on a dark rounded backing, readable over a busy board.
+    private func drawPrompt(_ string: String, centeredAt center: NSPoint) {
+        let attributes = textAttributes(size: 13, weight: .semibold)
+        let size = (string as NSString).size(withAttributes: attributes)
+        let pill = NSRect(x: center.x - size.width / 2 - 14, y: center.y - size.height / 2 - 8,
+                          width: size.width + 28, height: size.height + 16)
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 8, yRadius: 8).fill()
+        text(string, at: center, size: 13, weight: .semibold, centered: true)
+    }
+
+    /// The current game's keys, e.g. "space drop": key bright and bold, words dimmer (same style as the panel keys line).
+    /// `gap` is the spaces between hints.
+    private func drawKeysLine(_ hints: [KeyHint], gap: Int = 3, centeredAt x: CGFloat, y: CGFloat) {
+        let line = NSMutableAttributedString()
+        let spaces = String(repeating: " ", count: gap)
+        for hint in hints {
+            if line.length > 0 { line.append(NSAttributedString(string: spaces, attributes: textAttributes(size: 11, weight: .regular))) }
+            line.append(NSAttributedString(string: hint.key, attributes: textAttributes(size: 11, weight: .bold)))
+            line.append(NSAttributedString(string: " " + hint.words,
+                                           attributes: textAttributes(size: 11, weight: .regular, color: .secondaryLabelColor)))
+        }
+        line.draw(at: NSPoint(x: x - line.size().width / 2, y: y))
+    }
+
+    private func color(for kind: GameShape.Kind) -> NSColor {
+        switch kind {
+        case .player: .labelColor
+        case .hazard: .systemOrange
+        case .ground: .tertiaryLabelColor
+        case .block: .systemTeal
+        case .accent: .controlAccentColor
+        }
+    }
+
+    private func textAttributes(size: CGFloat, weight: NSFont.Weight, color: NSColor = .labelColor) -> [NSAttributedString.Key: Any] {
+        [.font: Fonts.mono(size, weight), .foregroundColor: color]
+    }
+
+    private func text(_ string: String, at point: NSPoint, size: CGFloat, weight: NSFont.Weight,
+                      centered: Bool = false, alignRight: Bool = false) {
+        let attributes = textAttributes(size: size, weight: weight)
+        let measured = (string as NSString).size(withAttributes: attributes)
+        var p = point
+        if centered { p = NSPoint(x: point.x - measured.width / 2, y: point.y - measured.height / 2) }
+        if alignRight { p.x -= measured.width }
+        (string as NSString).draw(at: p, withAttributes: attributes)
+    }
+}

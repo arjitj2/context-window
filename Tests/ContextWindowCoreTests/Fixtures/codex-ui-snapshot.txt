@@ -1,0 +1,20 @@
+time=2026-12-01 06:59:30 +0000 focused=- front=com.openai.codex
+AXWindow[AXStandardWindow] title="Review changes"
+ AXGroup
+  AXList[AXContentList] title="Chats in Demo" desc="Chats in Demo" class="flex flex-col"
+   AXGroup[AXApplicationGroup] class="cursor-grab active:cursor-grabbing"
+    AXGroup[AXApplicationGroup] title="Review changes" desc="Review changes" class="group relative cursor-interaction"
+     AXButton title="Review changes" desc="Review changes" class="flex min-w-0 before:pointer-events-auto"
+     AXGroup[AXApplicationStatus] title="Working" desc="Working" class="flex h-5 min-w-5 shrink-0"
+   AXGroup[AXApplicationGroup] class="cursor-grab active:cursor-grabbing"
+    AXGroup[AXApplicationGroup] title="Check project status" desc="Check project status" class="group relative cursor-interaction"
+     AXButton title="Check project status" desc="Check project status" class="flex min-w-0 before:pointer-events-auto"
+  AXList[AXContentList] class="flex flex-col"
+   AXGroup[AXApplicationGroup] class="cursor-grab active:cursor-grabbing"
+    AXGroup[AXApplicationGroup] title="Review changes" desc="Review changes" class="group relative cursor-interaction"
+     AXButton title="Review changes" desc="Review changes" class="flex min-w-0 before:pointer-events-auto"
+  AXGroup[AXApplicationGroup] title="Suggested next actions" desc="Suggested next actions" class="flex"
+   AXButton title="Do something else" desc="Do something else"
+  AXGroup
+   AXButton title="Checking project changes" class="absolute inset-0 cursor-interaction rounded-md"
+   AXButton title="Stop" desc="Stop" class="cursor-interaction size-token-button-composer flex shrink-0"

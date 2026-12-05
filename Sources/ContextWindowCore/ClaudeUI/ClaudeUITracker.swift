@@ -1,0 +1,123 @@
+import Foundation
+
+/// Turns successive Claude UI states into agent events.
+///
+/// - Cloud threads (anything not `local_…`, which keep their hook events) get working / needs you / done
+///   from sidebar status changes. "Running" must hold for `confirmDelay` before it counts: Claude briefly
+///   shows "Running" on threads as they load, and those blips must not become fake finishes.
+/// - Sidebar rows don't always expose the thread id, so the tracker learns title → id from the open thread
+///   (header title + the id in Claude's log), once the pair has been seen twice in a row (the log can lag).
+/// - The open thread (local or cloud) gets writing vs quiet-work signals.
+public final class ClaudeUITracker {
+    public static let confirmDelay: TimeInterval = 3
+
+    private struct Track {
+        var status: ClaudeUIState.Status
+        var runningSince: Date?
+        var confirmed = false
+    }
+
+    private var tracks: [String: Track] = [:]
+    private var idByTitle: [String: String] = [:]
+    private var lastOpenPair: (title: String, id: String)?
+    private enum Phase { case idle, quiet, writing }
+    private var lastPhase: (thread: String, phase: Phase)?
+    /// Keys tracked as cloud threads that turned out to be local (see `takeRetired`).
+    private var retired: [String] = []
+
+    public init() {}
+
+    /// `localIDForTitle`: a local Code session with that title (from Claude's session records), so a sidebar row
+    /// without an id that is really a local thread is left to its hooks instead of becoming a "cloud" entry.
+    public func update(_ state: ClaudeUIState, focusedSession: String?, now: Date,
+                       localIDForTitle: (String) -> String? = { _ in nil }) -> [(event: AgentEvent, info: ConversationInfo)] {
+        var out: [(event: AgentEvent, info: ConversationInfo)] = []
+        func emit(_ key: String, _ signal: AgentSignal, at: Date, title: String?) {
+            out.append((AgentEvent(conversation: ConversationID(agent: .claude, id: key), signal: signal, at: at),
+                        ConversationInfo(title: title ?? "")))
+        }
+
+        let focusedSession = focusedSession == StayCheck.noThread ? nil : focusedSession
+        learnOpenThread(title: state.openTitle, focused: focusedSession)
+
+        for thread in state.threads {
+            let key = resolve(thread, localIDForTitle: localIDForTitle)
+            guard !key.hasPrefix("local_") else {
+                // A new local thread can reach the sidebar before its record has its title, and was tracked
+                // as a cloud thread under its title until now: that entry is the same thread, seen twice.
+                if key != thread.key, tracks.removeValue(forKey: thread.key) != nil { retired.append(thread.key) }
+                continue
+            }
+            var track = tracks[key] ?? Track(status: .idle)
+            let previous = tracks[key]?.status
+            switch thread.status {
+            case .running:
+                if previous != .running {
+                    track.runningSince = now
+                    if previous == .needsInput, track.confirmed { emit(key, .activity, at: now, title: thread.title) }
+                }
+                if !track.confirmed, let since = track.runningSince, now.timeIntervalSince(since) >= Self.confirmDelay {
+                    track.confirmed = true
+                    emit(key, .working, at: since, title: thread.title)
+                }
+            case .needsInput:
+                if previous != .needsInput {
+                    track.confirmed = true
+                    emit(key, .needsYou, at: now, title: thread.title)
+                }
+            case .idle, .unread:
+                if track.confirmed { emit(key, .done, at: now, title: thread.title) }
+                track.confirmed = false
+                track.runningSince = nil
+            }
+            track.status = thread.status
+            tracks[key] = track
+        }
+
+        // Claude's log names the focused session even when the header title can't be read. Use it only for a
+        // thread already known by that id; an unknown cloud id would become a second, untitled row.
+        let openKey = state.openTitle.flatMap { idByTitle[$0] } ?? focusedSession.flatMap { isKnown($0) ? $0 : nil }
+        if let open = openKey {
+            // A "… running" step (thinking, a command, a tool) is quiet work even inside the streaming turn;
+            // streaming with no step showing is text arriving for the user to read.
+            let phase: Phase = state.openStepRunning ? .quiet
+                : state.openStreaming ? .writing
+                : state.openStopVisible ? .quiet : .idle
+            if lastPhase?.thread != open || lastPhase?.phase != phase {
+                if lastPhase?.thread == open {
+                    if phase == .writing { emit(open, .output, at: now, title: state.openTitle) }
+                    if phase == .quiet { emit(open, .toolUse, at: now, title: state.openTitle) }
+                }
+                lastPhase = (open, phase)
+            }
+        }
+        return out
+    }
+
+    /// Keys this tracker reported as cloud threads that are really local threads (their hooks report them).
+    /// The caller removes those conversations. Each key is returned once.
+    public func takeRetired() -> [String] {
+        defer { retired = [] }
+        return retired
+    }
+
+    private func learnOpenThread(title: String?, focused: String?) {
+        guard let title, let focused else {
+            lastOpenPair = nil
+            return
+        }
+        if let last = lastOpenPair, last.title == title, last.id == focused { idByTitle[title] = focused }
+        lastOpenPair = (title, focused)
+    }
+
+    /// A local session (its hooks name it) or a cloud thread already tracked under this id.
+    private func isKnown(_ id: String) -> Bool {
+        id.hasPrefix("local_") || tracks[id] != nil || idByTitle.values.contains(id)
+    }
+
+    private func resolve(_ thread: ClaudeUIState.Thread, localIDForTitle: (String) -> String?) -> String {
+        if thread.key.hasPrefix("title:") { return idByTitle[thread.title] ?? localIDForTitle(thread.title) ?? thread.key }
+        idByTitle[thread.title] = thread.key  // rows that expose their id teach us too
+        return thread.key
+    }
+}

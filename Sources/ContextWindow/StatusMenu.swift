@@ -1,0 +1,177 @@
+import AppKit
+import ContextWindowCore
+
+/// Menu bar item: a count of ready conversations, plus Pause, Show a game, a Settings submenu, Report a problem,
+/// Quit. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
+final class StatusMenu: NSObject, NSMenuDelegate {
+    struct Actions {
+        var togglePause: () -> Void
+        var showGame: () -> Void
+        var corner: () -> Corner
+        var setCorner: (Corner) -> Void
+        /// .on when registered, .mixed while macOS waits for approval in Login Items, .off otherwise.
+        var openAtLogin: () -> NSControl.StateValue
+        var toggleOpenAtLogin: () -> Void
+        var isConnected: () -> Bool
+        var connect: () -> Void
+        var disconnect: () -> Void
+        var cloudEnabled: () -> Bool
+        var enableCloud: () -> Void
+        var editConfig: () -> Void
+        var showDebugLog: () -> Void
+        var reportProblem: () -> Void
+        var canCheckForUpdates: () -> Bool
+        var checkForUpdates: () -> Void
+        var automaticallyChecksForUpdates: () -> Bool
+        var toggleAutomaticUpdateChecks: () -> Void
+        var probeClaude: () -> Void
+        var probeCodex: () -> Void
+    }
+
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let actions: Actions
+    private var queue = ConversationQueue()
+    private var paused = false
+
+    init(actions: Actions) {
+        self.actions = actions
+        super.init()
+        if let button = item.button {
+            button.image = Self.icon
+            button.imagePosition = .imageLeading
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        render()
+    }
+
+    func update(queue: ConversationQueue, paused: Bool) {
+        self.queue = queue
+        self.paused = paused
+        render()
+    }
+
+    private var readyCount: Int { queue.conversations.values.filter { $0.state != .working }.count }
+    private var workingCount: Int { queue.conversations.values.filter { $0.state == .working }.count }
+
+    private func render() {
+        let ready = readyCount
+        // The icon alone when nothing is ready; otherwise the icon and the count. Without the bundled
+        // image (a bare `swift run`), a text glyph stands in.
+        let count = ready > 0 ? "\(ready)" : ""
+        item.button?.title = Self.icon == nil ? (count.isEmpty ? "◧" : "◧ \(count)") : count
+        item.button?.imagePosition = count.isEmpty ? .imageOnly : .imageLeading
+        item.button?.toolTip = "Context Window"
+    }
+
+    /// The window-with-a-filled-corner mark, 18 pt, as a template image so macOS tints it for light and
+    /// dark menu bars and when highlighted.
+    private static let icon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "pdf"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        image.accessibilityDescription = "Context Window"
+        return image
+    }()
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let status = NSMenuItem(title: "\(workingCount) working · \(readyCount) ready", action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(.separator())
+        menu.addItem(entry(paused ? "Resume" : "Pause", #selector(togglePause)))
+        menu.addItem(entry("Show a game now", #selector(showGame)))
+        menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
+        settings.submenu = settingsMenu()
+        menu.addItem(settings)
+        menu.addItem(entry("Report a problem…", #selector(reportProblem)))
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(.separator())
+            menu.addItem(entry("Probe Claude (90 s, debug)", #selector(probeClaude)))
+            menu.addItem(entry("Probe Codex (90 s, debug)", #selector(probeCodex)))
+        }
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Context Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func settingsMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false  // isEnabled is set per item (Check for Updates… is off during a check)
+        let corner = NSMenuItem(title: "Corner", action: nil, keyEquivalent: "")
+        let corners = NSMenu()
+        let current = actions.corner()
+        for option in Corner.allCases {
+            let item = entry(option.title, #selector(pickCorner(_:)))
+            item.representedObject = option.rawValue
+            item.state = option == current ? .on : .off
+            corners.addItem(item)
+        }
+        corner.submenu = corners
+        menu.addItem(corner)
+        let login = entry("Open at login", #selector(toggleOpenAtLogin))
+        login.state = actions.openAtLogin()
+        if login.state == .mixed { login.title = "Open at login (needs approval in Login Items)" }
+        menu.addItem(login)
+        menu.addItem(.separator())
+        menu.addItem(actions.isConnected() ? entry("Disconnect from Claude Code", #selector(disconnect))
+                                           : entry("Connect to Claude Code…", #selector(connect)))
+        if actions.cloudEnabled() {
+            let cloud = NSMenuItem(title: "Cloud threads", action: nil, keyEquivalent: "")
+            cloud.state = .on
+            cloud.isEnabled = false
+            menu.addItem(cloud)
+        } else {
+            menu.addItem(entry("Turn on cloud threads…", #selector(enableCloud)))
+        }
+        menu.addItem(.separator())
+        let check = entry("Check for Updates…", #selector(checkForUpdates))
+        check.isEnabled = actions.canCheckForUpdates()
+        menu.addItem(check)
+        let automatic = entry("Automatically check for updates", #selector(toggleAutomaticUpdateChecks))
+        automatic.state = actions.automaticallyChecksForUpdates() ? .on : .off
+        menu.addItem(automatic)
+        menu.addItem(.separator())
+        menu.addItem(entry("Edit config file…", #selector(editConfig)))
+        menu.addItem(entry("Show debug log in Finder", #selector(showDebugLog)))
+        menu.addItem(.separator())
+        let version = NSMenuItem(title: Self.versionLine, action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+        return menu
+    }
+
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Context Window \(version) (\(build))"
+    }
+
+    private func entry(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func togglePause() { actions.togglePause() }
+    @objc private func showGame() { actions.showGame() }
+    @objc private func pickCorner(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let corner = Corner(rawValue: raw) else { return }
+        actions.setCorner(corner)
+    }
+    @objc private func toggleOpenAtLogin() { actions.toggleOpenAtLogin() }
+    @objc private func connect() { actions.connect() }
+    @objc private func disconnect() { actions.disconnect() }
+    @objc private func enableCloud() { actions.enableCloud() }
+    @objc private func editConfig() { actions.editConfig() }
+    @objc private func showDebugLog() { actions.showDebugLog() }
+    @objc private func reportProblem() { actions.reportProblem() }
+    @objc private func checkForUpdates() { actions.checkForUpdates() }
+    @objc private func toggleAutomaticUpdateChecks() { actions.toggleAutomaticUpdateChecks() }
+    @objc private func probeClaude() { actions.probeClaude() }
+    @objc private func probeCodex() { actions.probeCodex() }
+}

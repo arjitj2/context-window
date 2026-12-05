@@ -1,0 +1,8 @@
+{"agent":"claude","receivedAt":1796000000.5,"payload":{"hook_event_name":"UserPromptSubmit","session_id":"cli-1","transcript_path":"/tmp/t.jsonl","prompt":"hi"}}
+{"agent":"claude","receivedAt":1796000001,"payload":{"hook_event_name":"Notification","session_id":"cli-1","notification_type":"permission_prompt","message":"Claude needs your permission"}}
+{"agent":"claude","receivedAt":1796000002,"payload":{"hook_event_name":"Notification","session_id":"cli-1","notification_type":"idle_prompt"}}
+{"agent":"claude","receivedAt":1796000003,"payload":{"hook_event_name":"PostToolUse","session_id":"cli-1","tool_name":"Bash"}}
+{"agent":"claude","receivedAt":1796000004,"payload":{"hook_event_name":"Stop","session_id":"cli-1"}}
+{"agent":"claude","receivedAt":1796000005,"payload":{"hook_event_name":"SubagentStop","session_id":"cli-1"}}
+{"agent":"claude","receivedAt":1796000006,"payload":{"hook_event_name":"Notification","session_id":"cli-1","notification_type":"elicitation_dialog"}}
+not json at all
