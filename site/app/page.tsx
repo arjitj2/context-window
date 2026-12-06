@@ -35,7 +35,7 @@ function Hero() {
           </p>
           <div className="cta">
             <DownloadButton />
-            <p className="cta-note">Version 1.0 · macOS 14 or later, Apple silicon and Intel · free</p>
+            <p className="cta-note">Version 1.0 · macOS 14 or later</p>
           </div>
         </div>
 
@@ -183,7 +183,7 @@ function Closing() {
         Next time your agent is thinking, <em>stay with it.</em>
       </p>
       <DownloadButton />
-      <p className="cta-note">Version 1.0 · macOS 14 or later, Apple silicon and Intel · free</p>
+      <p className="cta-note">Version 1.0 · macOS 14 or later</p>
     </section>
   );
 }
