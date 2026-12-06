@@ -43,6 +43,13 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        if CommandLine.arguments.contains("--demo-window") {
+            let arguments = Dictionary(zip(CommandLine.arguments, CommandLine.arguments.dropFirst()), uniquingKeysWith: { first, _ in first })
+            print(DemoWindows.render(arguments: arguments, tempDir: tempDir) ?? "couldn't render the window")
+            fflush(stdout)
+            NSApp.terminate(nil)
+            return
+        }
         queue = Self.madeUpQueue(now: start)
         buildContent()
         if let dir = Self.argument("--demo-frames") {

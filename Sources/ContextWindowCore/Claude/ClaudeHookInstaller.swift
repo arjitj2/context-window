@@ -44,6 +44,12 @@ public enum ClaudeHookInstaller {
         return try serialize(root)
     }
 
+    /// The settings as Context Window writes them (keys sorted, two-space indent), with nothing changed, so a
+    /// preview can show what Connect adds apart from how the file is laid out.
+    public static func normalized(_ settings: Data?) throws -> Data {
+        try serialize(parse(settings))
+    }
+
     public static func isInstalled(_ settings: Data?) -> Bool {
         guard let root = try? parse(settings), let hooks = try? hooksObject(root) else { return false }
         return events.allSatisfy { event in ((try? groups(hooks, event)) ?? []).contains(where: isOurs) }

@@ -21,6 +21,9 @@ public struct Paths: Sendable {
     public var sudokuFile: URL { supportDir.appendingPathComponent("sudoku.json") }
     public var minesweeperFile: URL { supportDir.appendingPathComponent("minesweeper.json") }
     public var chessFile: URL { supportDir.appendingPathComponent("chess.json") }
+    public var claudeDir: URL { home.appendingPathComponent(".claude") }
+    public var claudeAppSupport: URL { appSupport.appendingPathComponent("Claude") }
+    public var codexDir: URL { home.appendingPathComponent(".codex") }
     public var claudeSettings: URL { home.appendingPathComponent(".claude/settings.json") }
     public var claudeSessionsDir: URL { appSupport.appendingPathComponent("Claude/claude-code-sessions") }
     public var codexSessionsDir: URL { home.appendingPathComponent(".codex/sessions") }
