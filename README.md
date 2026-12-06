@@ -15,7 +15,7 @@ Do you find yourself scrolling X, Reddit, Hacker News or Instagram while your ag
 Get it from [contextwindow.arjit.me](https://contextwindow.arjit.me), or download the latest DMG directly:
 [ContextWindow.dmg](https://github.com/arjitj2/context-window/releases/latest/download/ContextWindow.dmg)
 
-Requires macOS 14 or later. Context Window checks for updates once a day and asks before installing one.
+Requires macOS 14 or later, on Apple silicon or Intel. Context Window checks for updates once a day and asks before installing one.
 
 ## How it works
 

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Builds "build/Context Window.app" (release).
+# Builds "build/Context Window.app" (release, universal: arm64 and x86_64).
 # Signs with a Developer ID Application identity when one is available (or CW_SIGN_IDENTITY), so macOS
 # keeps privacy grants like Accessibility across rebuilds. Falls back to an ad-hoc signature.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)"
+# Universal for the app bundle only; plain `swift build` / `swift test` stay native. Sparkle's binary
+# xcframework is already universal, so the framework copied below is too.
+ARCHS=(--arch arm64 --arch x86_64)
+swift build -c release "${ARCHS[@]}"
+BIN="$(swift build -c release "${ARCHS[@]}" --show-bin-path)"
 APP="build/Context Window.app"
 
 rm -rf "$APP"
