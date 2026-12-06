@@ -1,5 +1,5 @@
 import { Games } from "./games";
-import { DownloadButton, Footer, Mark, TopBar } from "./site-chrome";
+import { DownloadButton, Footer, Mark, SourceButton, TopBar } from "./site-chrome";
 
 export default function Home() {
   return (
@@ -34,7 +34,10 @@ function Hero() {
             does its work.
           </p>
           <div className="cta">
-            <DownloadButton />
+            <div className="cta-buttons">
+              <DownloadButton />
+              <SourceButton />
+            </div>
             <p className="cta-note">Version 1.0 · macOS 14 or later</p>
           </div>
         </div>
@@ -182,7 +185,10 @@ function Closing() {
       <p className="closing-line">
         Next time your agent is thinking, <em>stay with it.</em>
       </p>
-      <DownloadButton />
+      <div className="cta-buttons">
+        <DownloadButton />
+        <SourceButton />
+      </div>
       <p className="cta-note">Version 1.0 · macOS 14 or later</p>
     </section>
   );
