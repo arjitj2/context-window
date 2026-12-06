@@ -86,6 +86,7 @@ h2 em {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 }
 
 .brand {
@@ -96,6 +97,34 @@ h2 em {
   font-family: var(--display);
   font-size: 21px;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.topbar-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.4vw, 26px);
+}
+
+.topbar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--body);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink-2);
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.topbar-link:hover {
+  color: var(--ink);
+}
+
+.topbar-link .github {
+  width: 18px;
+  height: 18px;
 }
 
 .mark {
@@ -165,6 +194,50 @@ h2 em {
 
 .download-compact:active {
   --lift: 3px;
+}
+
+/* ── View source button (secondary, beside Download) ─────── */
+
+.cta-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 18px;
+}
+
+.source {
+  --lift: 0px;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 26px 16px 22px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  text-decoration: none;
+  font-family: var(--body);
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: -0.005em;
+  box-shadow: 0 calc(6px - var(--lift)) 0 var(--rule);
+  transform: translateY(var(--lift));
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.source:hover {
+  --lift: 2px;
+}
+
+.source:active {
+  --lift: 5px;
+}
+
+.source .github {
+  width: 20px;
+  height: 20px;
 }
 
 .cta-note {
@@ -716,6 +789,10 @@ h2 em {
   align-items: center;
 }
 
+.closing .cta-buttons {
+  justify-content: center;
+}
+
 .closing-line {
   margin: 26px 0 34px;
   font-family: var(--display);
@@ -819,16 +896,41 @@ h2 em {
     font-size: 16px;
   }
 
-  .download {
+  .download,
+  .source {
     width: 100%;
     justify-content: center;
+  }
+
+  .brand {
+    font-size: 18px;
+    gap: 8px;
+  }
+
+  .topbar-links {
+    gap: 14px;
+  }
+
+  .topbar-link span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .topbar-link .github {
+    width: 22px;
+    height: 22px;
   }
 
   .topbar .download {
     width: auto;
   }
 
-  .closing .download {
+  .closing .download,
+  .closing .source {
     width: auto;
   }
 
