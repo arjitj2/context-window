@@ -55,7 +55,6 @@ function Hero() {
               <source src="/demo.mp4" type="video/mp4" />
             </video>
           </div>
-          <figcaption>The panel, in its corner</figcaption>
         </figure>
       </div>
     </section>
