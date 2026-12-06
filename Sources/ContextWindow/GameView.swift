@@ -180,7 +180,9 @@ final class GameView: NSView {
         guard mode == .game, let board else { return false }
         let point = convert(event.locationInWindow, from: nil)
         let action = board.clickAction(at: point, in: gameRect, button: button)
-        switch BoardClickPolicy.outcome(panelHasKeyboard: window?.isKeyWindow == true,
+        // Whether the panel had the keyboard before this click: by now AppKit may have made it key for the click.
+        let hadKeyboard = (window as? GamePanel)?.hadKeyboardAtMouseDown ?? (window?.isKeyWindow == true)
+        switch BoardClickPolicy.outcome(panelHasKeyboard: hadKeyboard,
                                         inGameArea: gameRect.contains(point), hitsTarget: action != nil) {
         case .drag:
             return false
