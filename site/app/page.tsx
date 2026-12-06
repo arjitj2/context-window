@@ -29,9 +29,8 @@ function Hero() {
             Stay in context <em>while your agent works.</em>
           </h1>
           <p className="lede">
-            Do you find yourself scrolling X, Reddit, Hacker News or Instagram while your agent
-            works, and lose track of time? Context Window keeps you in context while your agent
-            does its work.
+            Your agent takes two minutes. Your scroll through X takes twenty. Context Window keeps
+            you in context while your agent does its work.
           </p>
           <div className="cta">
             <div className="cta-buttons">
@@ -131,16 +130,13 @@ function HowItWorks() {
   );
 }
 
-/* One compact line under the hero: which apps, and the one setup note. */
+/* One compact line under the hero: which apps it works with. */
 function WorksWith() {
   return (
     <section className="works" aria-label="Works with">
       <p className="works-line">
         Works with <strong>Claude Desktop</strong> and <strong>Codex Desktop</strong>: local and
         cloud threads.
-      </p>
-      <p className="works-note">
-        Cloud threads are optional and use the macOS Accessibility permission.
       </p>
     </section>
   );
