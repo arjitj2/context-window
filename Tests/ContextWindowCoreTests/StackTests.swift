@@ -13,9 +13,9 @@ private func q(_ events: [(String, AgentSignal, Double)]) -> ConversationQueue {
 // Row order: the thread you're waiting on, then needs you, done (oldest first), other working (newest first).
 
 @Test func pinnedThreadComesFirstThenReadyThenWorking() {
-    let queue = q([("mabel", .working, 10), ("game", .done, 5), ("login", .done, 2), ("approve", .needsYou, 8), ("other", .working, 12)])
-    let stack = queue.stack(pinned: id("mabel"), limit: 10)
-    #expect(stack.rows.map(\.id.id) == ["mabel", "approve", "login", "game", "other"])
+    let queue = q([("refactor", .working, 10), ("game", .done, 5), ("login", .done, 2), ("approve", .needsYou, 8), ("other", .working, 12)])
+    let stack = queue.stack(pinned: id("refactor"), limit: 10)
+    #expect(stack.rows.map(\.id.id) == ["refactor", "approve", "login", "game", "other"])
     #expect(stack.hidden == 0)
 }
 
@@ -34,21 +34,21 @@ private func q(_ events: [(String, AgentSignal, Double)]) -> ConversationQueue {
 // Enter: needs you, then the thread you were waiting on if it's done, then oldest done, then the waiting thread.
 
 @Test func enterPrefersTheWaitedOnThreadOnceDone() {
-    let queue = q([("game", .done, 1), ("mabel", .working, 2), ("mabel", .done, 9)])
-    #expect(queue.returnTarget(preferring: id("mabel"))?.id.id == "mabel")
+    let queue = q([("game", .done, 1), ("refactor", .working, 2), ("refactor", .done, 9)])
+    #expect(queue.returnTarget(preferring: id("refactor"))?.id.id == "refactor")
 }
 
 @Test func enterStillPutsNeedsYouFirst() {
-    let queue = q([("mabel", .done, 2), ("approve", .needsYou, 5)])
-    #expect(queue.returnTarget(preferring: id("mabel"))?.id.id == "approve")
+    let queue = q([("refactor", .done, 2), ("approve", .needsYou, 5)])
+    #expect(queue.returnTarget(preferring: id("refactor"))?.id.id == "approve")
 }
 
 @Test func enterGoesToOldestDoneWhileTheWaitedOnThreadWorks() {
-    let queue = q([("game", .done, 1), ("mabel", .working, 2)])
-    #expect(queue.returnTarget(preferring: id("mabel"))?.id.id == "game")
+    let queue = q([("game", .done, 1), ("refactor", .working, 2)])
+    #expect(queue.returnTarget(preferring: id("refactor"))?.id.id == "game")
 }
 
 @Test func enterFallsBackToTheWaitedOnThreadWhenNothingIsReady() {
-    let queue = q([("mabel", .working, 2), ("other", .working, 9)])
-    #expect(queue.returnTarget(preferring: id("mabel"))?.id.id == "mabel")
+    let queue = q([("refactor", .working, 2), ("other", .working, 9)])
+    #expect(queue.returnTarget(preferring: id("refactor"))?.id.id == "refactor")
 }

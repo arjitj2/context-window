@@ -62,8 +62,8 @@ private func signals(_ out: [(event: AgentEvent, info: ConversationInfo)]) -> [S
 
 @Test func codexRenamedOrVanishedRowIsNotDone() {
     let tracker = CodexUITracker()
-    _ = tracker.update(rows([("hi mabel", true)]), localTitles: [], now: t(0))
-    _ = tracker.update(rows([("hi mabel", true)]), localTitles: [], now: t(3))
+    _ = tracker.update(rows([("hi there", true)]), localTitles: [], now: t(0))
+    _ = tracker.update(rows([("hi there", true)]), localTitles: [], now: t(3))
     // Codex renamed the thread mid-run: the old title vanishes, the new one is working.
     #expect(signals(tracker.update(rows([("Review changes", true)]), localTitles: [], now: t(4))).isEmpty)
     #expect(signals(tracker.update(rows([("Review changes", true)]), localTitles: [], now: t(7))) == ["title:Review changes:working"])
