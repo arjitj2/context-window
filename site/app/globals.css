@@ -265,14 +265,6 @@ h2 em {
   object-fit: contain;
 }
 
-/* The app icon stands in for the recording: show it at icon size. */
-.corner-media img[src="/logo-512.png"] {
-  width: 62%;
-  height: auto;
-  filter: drop-shadow(0 14px 18px rgba(80, 30, 8, 0.28));
-  animation: bob 6s 1.4s ease-in-out infinite;
-}
-
 .corner figcaption {
   padding: 10px 6px 2px;
   font-family: var(--mono);
@@ -293,12 +285,6 @@ h2 em {
   from {
     opacity: 0;
     transform: translateY(40px);
-  }
-}
-
-@keyframes bob {
-  50% {
-    transform: translateY(-6px);
   }
 }
 

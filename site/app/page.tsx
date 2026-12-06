@@ -39,19 +39,16 @@ function Hero() {
           </div>
         </div>
 
-        {/* ───────────────────────────────────────────────────────────────
-            PANEL RECORDING GOES HERE.
-            Replace the <img> below with the GIF / video of the panel, e.g.
-              <video src="/panel.mp4" autoPlay muted loop playsInline />
-            or <img src="/panel.gif" alt="…" />. The slot is the orange
-            corner of the window; it scales the media to fit (object-fit:
-            contain), so any aspect around 4:3 works. Until then it shows
-            the app icon.
-            ─────────────────────────────────────────────────────────────── */}
+        {/* The panel recording: docs/media/demo.gif, made by scripts/record-demo.sh (made-up threads). */}
         <figure className="corner" data-media-slot="panel-recording">
           <div className="corner-media">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-512.png" alt="The Context Window app icon" width={512} height={512} />
+            <img
+              src="/demo.gif"
+              alt="The Context Window panel: Runner playing above a list of agent threads, one of which finishes"
+              width={752}
+              height={564}
+            />
           </div>
           <figcaption>The panel, in its corner</figcaption>
         </figure>
