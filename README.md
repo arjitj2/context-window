@@ -1,39 +1,106 @@
-# Context Window
+<p align="center">
+  <img src="Resources/brand/logo-512.png" alt="Context Window logo" width="128" height="128">
+</p>
 
-A tiny keyboard-only game that slides into the corner of your Mac while your coding agent works, so you stay put instead of drifting to another tab. When a conversation is ready for you, one key takes you straight back to it.
+<h1 align="center">Context Window</h1>
 
-Works with **Claude Desktop** (local and cloud Code threads) and **Codex Desktop** (local threads and cloud tasks).
+<p align="center">A free macOS menu bar app that gives you a tiny keyboard game while your coding agent works, and one key back when it's done.</p>
 
-**How it behaves:** [`docs/behavior.md`](docs/behavior.md) covers when the game appears and hides, the keys, which conversations it sees, and what it stores.
+Do you find yourself scrolling X, Reddit, Hacker News or Instagram while your agent works, and lose track of time? Context Window keeps you in context while your agent does its work.
 
-## Build and run
+<!--
+  DEMO GIF GOES HERE.
+  Add a recording of the panel at docs/media/demo.gif, then replace this comment with:
+  <p align="center"><img src="docs/media/demo.gif" alt="The Context Window panel in the corner of the screen" width="480"></p>
+-->
 
-Needs Xcode command line tools (Swift 6).
+## Download
+
+Get it from [contextwindow.arjit.me](https://contextwindow.arjit.me), or download the latest DMG directly:
+[ContextWindow.dmg](https://github.com/arjitj2/context-window/releases/latest/download/ContextWindow.dmg)
+
+Requires macOS 14 or later. Context Window checks for updates once a day and asks before installing one.
+
+## How it works
+
+- Works with **Claude Desktop** and **Codex Desktop**, for local and cloud threads.
+- While an agent works on the thread you're looking at, a small game slides into a screen corner. Space to play.
+- Switch to another app while it works, and a small panel shows your threads instead: what's working, what's done, what needs you.
+- When the agent is ready, press Enter and you're back in that conversation.
+
+[`docs/behavior.md`](docs/behavior.md) has the details: when the panel appears and hides, every key, and which conversations it sees.
+
+## Games
+
+Quick games, over within one wait:
+
+- **Runner:** jump the obstacles as they speed up. Hold Space for a longer, floatier hang.
+- **Stacker:** drop sliding blocks onto a tower. Whatever hangs over gets trimmed off.
+- **Flap:** flap through the gaps.
+- **Cave:** hold Space to rise, let go to sink, through a tunnel that slowly narrows.
+- **Orbit:** a dot circles a ring and Space reverses it. Dodge the obstacles that appear on it.
+- **Meter:** stop the sweeping needle inside the zone. Each hit makes the zone narrower.
+- **Flip:** run along the floor or the ceiling. Space flips gravity.
+
+Longer games, a few moves per wait, kept as you left them:
+
+- **Sudoku** (easy, medium, hard): every puzzle has one solution and is made on your Mac, with hints when you're stuck.
+- **Minesweeper** (easy, medium, hard): no guessing needed; every board can be cleared by logic alone.
+- **Chess puzzles** (easy, medium, hard): find the winning line in a position from a real game.
+
+Tab switches games.
+
+## Setup
+
+Everything below is in the menu bar icon's menu (a small window outline with its bottom-right corner filled in).
+
+- **Claude Code threads:** on first launch, or from **Settings ▸ Connect to Claude Code…**, Context Window shows you the exact change it will make to `~/.claude/settings.json` before making it. It adds five hooks, backs up the old file, and never touches your other hooks.
+- **Cloud threads** (Claude cloud threads and Codex cloud tasks, optional): **Settings ▸ Turn on cloud threads…**, then grant the macOS Accessibility permission.
+- **Codex:** nothing to set up. Context Window reads Codex's session logs.
+
+## Privacy
+
+- Reads Claude's and Codex's logs on your Mac, to know when an agent is working, done or needs you.
+- With cloud threads on, reads the window structure of Claude and Codex (through Accessibility) to see which conversation you're on. It never takes screenshots or recordings.
+- Never sends your prompts, code or conversations anywhere.
+- The only network requests are a daily update check to `contextwindow.arjit.me` and, when you choose to install an update, its download from `github.com`.
+- Everything it stores stays in `~/Library/Application Support/ContextWindow`.
+
+Details: [What it stores](docs/behavior.md#what-it-stores) and [Updates](docs/behavior.md#updates).
+
+## Heads-up
+
+Context Window relies on undocumented internals of Claude Desktop and Codex: their logs, session files, window structure and `claude://` / `codex://` links. An update to either app can break it. If something stops working, please [report it](#report-a-problem).
+
+## Uninstall
+
+1. Menu bar icon ▸ **Settings ▸ Disconnect from Claude Code** (removes only Context Window's hooks).
+2. Quit Context Window.
+3. Delete `Context Window.app` from Applications.
+4. Optionally, delete `~/Library/Application Support/ContextWindow` to remove your settings, scores and logs.
+
+## Build from source
+
+Needs the Xcode command line tools (Swift 6).
 
 ```bash
-scripts/build-app.sh
-open "build/Context Window.app"
+swift build
 ```
-
-On first launch it offers to **Connect to Claude Code**, which adds hooks to `~/.claude/settings.json` after showing you the exact change. For cloud threads, open the menu bar icon (a window with its corner filled in) and choose **Settings ▸ Turn on cloud threads…** and grant Accessibility.
-
-> Context Window relies on undocumented internals of Claude Desktop and Codex: their logs, session files, window structure and `claude://` / `codex://` links. An app update can break any of these.
-
-## Where things live
-
-`~/Library/Application Support/ContextWindow/`:
-- `config.json`: settings (menu bar icon → Settings ▸ Edit config file…)
-- `games.json`: last game, best scores, recent runs
-- `debug.log`: what Context Window saw and decided. Start here when the game didn't show up when you expected.
-
-## In this repo
-
-- `Sources/`, `Tests/`: the app (Swift package).
-- `site/`: the landing site at [contextwindow.arjit.me](https://contextwindow.arjit.me) and the update feed (`site/public/appcast.xml`). See [`site/README.md`](site/README.md).
-- `docs/releasing.md`: how releases are built and published. DMGs are attached to [GitHub Releases](https://github.com/arjitj2/context-window/releases).
-
-## Tests
 
 ```bash
 swift test
 ```
+
+```bash
+scripts/build-app.sh
+```
+
+That last one builds `build/Context Window.app`. Maintainers: releases are covered in [`docs/releasing.md`](docs/releasing.md). The landing site lives in [`site/`](site/README.md).
+
+## Report a problem
+
+Open an issue on [GitHub](https://github.com/arjitj2/context-window/issues), or use **Report a problem…** in the menu bar icon's menu, which fills in your Context Window and macOS versions. `~/Library/Application Support/ContextWindow/debug.log` records what Context Window saw and decided, and helps when the panel didn't show up when you expected.
+
+## License
+
+[MIT](LICENSE).
