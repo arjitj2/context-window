@@ -7,7 +7,6 @@ export default function Home() {
       <TopBar />
       <main>
         <Hero />
-        <WorksWith />
         <HowItWorks />
         <Glance />
         <Games />
@@ -32,6 +31,9 @@ function Hero() {
           <p className="lede">
             Your agent takes two minutes. Your &ldquo;quick check&rdquo; of X and Slack takes twenty.
             Context Window keeps you in context while your agent does its work.
+          </p>
+          <p className="works-line">
+            Works with <strong>Claude Desktop</strong> and <strong>Codex Desktop</strong>
           </p>
           <div className="cta">
             <div className="cta-buttons">
@@ -194,18 +196,6 @@ function Glance() {
           </figure>
         </div>
       </div>
-    </section>
-  );
-}
-
-/* One compact line under the hero: which apps it works with. */
-function WorksWith() {
-  return (
-    <section className="works" aria-label="Works with">
-      <p className="works-line">
-        Works with <strong>Claude Desktop</strong> and <strong>Codex Desktop</strong>: local and
-        cloud threads.
-      </p>
     </section>
   );
 }
