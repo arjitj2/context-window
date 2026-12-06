@@ -23,6 +23,8 @@ final class QueueStripView: NSView {
     var selected: ConversationID? { didSet { needsDisplay = true } }
     var mode: PanelMode = .game { didSet { needsDisplay = true } }
     var onClickRow: ((ConversationID) -> Void)?
+    /// The time the rows' clocks count to (the demo's frames use a simulated one).
+    var clock: () -> Date = { Date() }
 
     private static let amber = NSColor.systemYellow
     private var rowFrames: [(id: ConversationID, frame: NSRect)] = []
@@ -56,7 +58,7 @@ final class QueueStripView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let target = self.target
         let stack = visible
-        let now = Date()
+        let now = clock()
         var y = bounds.height - CGFloat(StatusListLayout.topInset) - (mode == .glance ? 6 : 0)
         rowFrames = []
 

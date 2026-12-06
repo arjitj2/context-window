@@ -23,6 +23,12 @@ final class GameView: NSView {
     /// A click on the board or a picker row: take the keyboard into the panel, as Space does.
     var onTakeFocus: (() -> Void)?
 
+    /// Demo mode (`--demo`): the arcade game plays without the panel having the keyboard,
+    /// and `autopilot` presses Space for it before each step.
+    var forcePlaying = false
+    var autopilot: ((inout any MiniGame) -> Void)?
+    private var isPlaying: Bool { forcePlaying || window?.isKeyWindow == true }
+
     /// The arcade games, then the board games (Sudoku, Minesweeper, Chess) at the end of the rotation.
     private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1)]
     /// The board games, in rotation order after the arcade games. They take the keyboard and mouse, have no run
@@ -91,11 +97,17 @@ final class GameView: NSView {
     @objc private func tick(_ link: CADisplayLink) {
         defer { lastTimestamp = link.timestamp }
         guard let last = lastTimestamp else { return }
+        advance(by: link.timestamp - last)
+    }
+
+    /// Moves the current game on by `dt` seconds (the display link calls this each frame; demo frames, on a fixed clock).
+    func advance(by dt: Double) {
         if let board {
-            if window?.isKeyWindow == true, mode == .game { board.game.tick(link.timestamp - last, now: Date()) }
-        } else if window?.isKeyWindow == true, mode == .game, !rotation.isPaused(current) {
+            if window?.isKeyWindow == true, mode == .game { board.game.tick(dt, now: Date()) }
+        } else if isPlaying, mode == .game, !rotation.isPaused(current) {
             let wasOver = games[current].isOver
-            games[current].step(dt: link.timestamp - last)
+            autopilot?(&games[current])
+            games[current].step(dt: dt)
             if !wasOver, games[current].isOver {
                 memory?.record(score: games[current].score, game: type(of: games[current]).title)
             }
@@ -236,7 +248,7 @@ final class GameView: NSView {
             return
         }
         let game = games[current]
-        let isKey = window?.isKeyWindow == true
+        let isKey = isPlaying
         let area = gameRect
         let scale = min(area.width / GameWorld.width, area.height / GameWorld.height)
         let origin = NSPoint(x: area.midX - GameWorld.width * scale / 2, y: area.minY)

@@ -112,3 +112,15 @@ To try the update path without the site, build two versions whose copies use a t
 2. Put the new version in a DMG in a `feed/` folder (`hdiutil create -volname "Context Window" -srcfolder <folder with the app> -format UDZO feed/ContextWindow-0.9.1.dmg`) and run `generate_appcast --download-url-prefix http://127.0.0.1:8765/ -o feed/appcast.xml feed`.
 3. `python3 -m http.server 8765 --bind 127.0.0.1` in `feed/`, then open the old copy. It checks at once, shows the Software Update window, and Install Update replaces and relaunches it as the new version.
 4. Quit the copy, stop the server and `defaults delete com.arjitj2.contextwindow.updatetest`. While connected to Claude Code, the copy refreshed `~/Library/Application Support/ContextWindow/bin/cw-hook` with its own; your installed app puts its own back the next time it launches.
+
+## Recording the demo
+
+`docs/media/demo.gif` (README), `site/public/demo.mp4` and `site/public/demo-poster.png` (site) come from:
+
+```bash
+scripts/record-demo.sh
+```
+
+It builds the app, copies it to a temporary folder and runs the copy as `ContextWindow --demo --demo-frames <folder> --fps 50 --seconds 10`. Demo mode shows the panel in game mode with made-up threads ("Refactor auth middleware" working and waited on, "Write migration for invoices" done, "Fix flaky checkout test" needing you), plays Runner by itself (`RunnerAutopilot`) and, 7 seconds in, marks the waited-on thread done. It keeps its files in a temporary folder and installs no hooks, reads no Claude or Codex logs or windows, registers no hotkey, shows no menu bar item and never checks for updates. With `--demo-frames` it shows no window: it steps the demo exactly 1/fps per frame on a simulated clock, draws the panel itself at 2x into numbered PNGs and quits, so the frames are perfectly even and nothing is captured from the screen (no Screen Recording permission needed). `--demo` alone shows the panel in its corner, playing in real time. Neither is in any menu.
+
+The script then puts the frames on a 4:3 backdrop in the site's corner orange and makes a looping 50 fps GIF (2 cs per frame, the shortest delay browsers honor) and an H.264 MP4 (`yuv420p`, CRF 20, `+faststart`) with its first frame as the poster. Pass another length in seconds as its argument. Your running copy of Context Window is left alone; the demo copy quits by itself, and is stopped by its PID if it hangs.

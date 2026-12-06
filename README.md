@@ -8,11 +8,7 @@
 
 Do you find yourself scrolling X, Reddit, Hacker News or Instagram while your agent works, and lose track of time? Context Window keeps you in context while your agent does its work.
 
-<!--
-  DEMO GIF GOES HERE.
-  Add a recording of the panel at docs/media/demo.gif, then replace this comment with:
-  <p align="center"><img src="docs/media/demo.gif" alt="The Context Window panel in the corner of the screen" width="480"></p>
--->
+<p align="center"><img src="docs/media/demo.gif" alt="The Context Window panel: Runner playing above a list of agent threads, one of which finishes" width="480"></p>
 
 ## Download
 

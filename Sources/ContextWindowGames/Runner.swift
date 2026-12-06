@@ -23,7 +23,7 @@ public struct Runner: MiniGame {
     private var holding = false
     private var heldFor = 0.0
     private var distance = 0.0
-    private var speed = startSpeed
+    private(set) var speed = startSpeed
     private var rng: SplitMix64
     private let seed: UInt64
 
