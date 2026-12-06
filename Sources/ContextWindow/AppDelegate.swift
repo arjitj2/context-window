@@ -102,8 +102,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         gameView = GameView(frame: NSRect(origin: .zero, size: panel.frame.size),
                             boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
         gameView.autoresizingMask = [.width, .height]
+        // The panel may already be key here (AppKit makes it key for the click that asked), so take focus anyway:
+        // that records the app to hand back to and makes the game view first responder.
         gameView.onTakeFocus = { [weak self] in
-            guard let self, !self.focus.isPlaying else { return }
+            guard let self else { return }
             self.focus.takeFocus(panel: self.panel, responder: self.gameView)
         }
         gameView.memory = GameMemory(file: paths.gamesFile)

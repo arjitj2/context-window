@@ -50,6 +50,18 @@ final class GamePanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    /// Whether the panel had the keyboard when the current mouse-down arrived. AppKit makes the panel key while
+    /// handling that click, before the view sees it, so the view can't ask `isKeyWindow` itself.
+    private(set) var hadKeyboardAtMouseDown = false
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: hadKeyboardAtMouseDown = isKeyWindow
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
     /// Grows or shrinks the panel to fit its content, keeping it pinned to its corner.
     /// `gameArea` is the header + game height (0 in glance mode); `listHeight` is the status list's.
     func setHeights(gameArea: CGFloat, listHeight: CGFloat) {
