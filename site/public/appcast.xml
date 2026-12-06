@@ -6,6 +6,15 @@
     <description>Context Window updates</description>
     <language>en</language>
     <item>
+      <title>1.0.2</title>
+      <pubDate>Sun, 06 Dec 2026 20:55:35 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/arjitj2/context-window/releases/tag/v1.0.2</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/arjitj2/context-window/releases/download/v1.0.2/ContextWindow-1.0.2.dmg" sparkle:edSignature="kxC64OU5eZe22lFh6ukkhdWalDwAvWs6zn9JUQnJvPb9A3r5yc6sXs6LZ6TKZJVlMSXOpjna7F22eltIBu5cBQ==" length="3855287" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>1.0.1</title>
       <pubDate>Sun, 06 Dec 2026 20:38:01 +0000</pubDate>
       <sparkle:version>3</sparkle:version>
