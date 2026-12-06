@@ -6,7 +6,7 @@ DerivedData/
 xcuserdata/
 .swiftpm/
 .superpowers/
-docs/superpowers/
+docs/superpowers
 site/node_modules/
 site/.next/
 site/out/
