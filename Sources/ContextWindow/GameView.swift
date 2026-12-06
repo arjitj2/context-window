@@ -162,8 +162,9 @@ final class GameView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// A board game: a click on a cell or picker row does what the board says (Sudoku moves its cursor,
-    /// Minesweeper opens or flags), taking the keyboard first. Anywhere else, the mouse drags the panel.
+    /// A board game: while the panel has the keyboard, a click on a cell or picker row does what the board
+    /// says (Sudoku moves its cursor, Minesweeper opens or flags). Before that, a click on the board only takes
+    /// the keyboard. Anywhere else, the mouse drags the panel.
     override func mouseDown(with event: NSEvent) {
         let button: BoardClick = event.modifierFlags.contains(.control) ? .controlLeft : .left
         guard boardClick(event, button: button) else { return dragPanel(event) }
@@ -178,9 +179,16 @@ final class GameView: NSView {
     private func boardClick(_ event: NSEvent, button: BoardClick) -> Bool {
         guard mode == .game, let board else { return false }
         let point = convert(event.locationInWindow, from: nil)
-        guard let action = board.clickAction(at: point, in: gameRect, button: button) else { return false }
-        onTakeFocus?()
-        action(Date())
+        let action = board.clickAction(at: point, in: gameRect, button: button)
+        switch BoardClickPolicy.outcome(panelHasKeyboard: window?.isKeyWindow == true,
+                                        inGameArea: gameRect.contains(point), hitsTarget: action != nil) {
+        case .drag:
+            return false
+        case .takeKeyboard:
+            onTakeFocus?()
+        case .act:
+            action?(Date())
+        }
         needsDisplay = true
         return true
     }

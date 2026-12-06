@@ -16,7 +16,7 @@ When you send a prompt to a coding agent and wait, Context Window keeps you in y
 
 "The app you're in" is the one macOS reports in front. When macOS reports none (or only its login window, as it sometimes does for a while after an app launches), the app owning the topmost window counts instead.
 
-The panel appears in a corner and never takes the keyboard on its own. Drag it by any spot that isn't a row, a board cell or a picker row to move it; it stays where you drop it while it's up, and appears in its corner again the next time. The **×** in its top-right corner hides it, the same as Esc, without needing the keyboard: before you press Space, Esc goes to the app behind it, and in Claude or Codex that stops the agent.
+The panel appears in a corner and never takes the keyboard on its own. Drag it by any spot that isn't a row, a board cell or a picker row to move it (while a board game is dimmed, a click on the board takes the keyboard instead); it stays where you drop it while it's up, and appears in its corner again the next time. The **×** in its top-right corner hides it, the same as Esc, without needing the keyboard: before you press Space, Esc goes to the app behind it, and in Claude or Codex that stops the agent.
 
 ## Game mode
 
@@ -126,7 +126,7 @@ Holding ⌥ while opening the menu adds **Probe Claude** and **Probe Codex** (90
 
 In game mode the panel reads, top to bottom: the game's title on the left with its status on the right (score · best for the arcade games), the game, the game's keys line, a thin divider, the status list, and the panel keys line. The panel is taller while a board game (Sudoku, Minesweeper or Chess) is up, to fit its board, and grows from the edge nearest its corner (also when you've dragged it somewhere else).
 
-The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Sudoku → Minesweeper → Chess, wrapping around. The first seven are arcade games, over within one wait. Sudoku, Minesweeper and Chess are board games, played a few moves per wait: the next wait opens on the same board. All three take the keyboard the same way, dim under "Space to play" until the panel has it, take mouse clicks, and confirm ⌘N before abandoning a board; Sudoku and Minesweeper keep their time only while you play.
+The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Sudoku → Minesweeper → Chess, wrapping around. The first seven are arcade games, over within one wait. Sudoku, Minesweeper and Chess are board games, played a few moves per wait: the next wait opens on the same board. All three take the keyboard the same way, dim under "Space to play" until the panel has it, take mouse clicks (the first click on a dimmed board only takes the keyboard, so it never plays a move), and confirm ⌘N before abandoning a board; Sudoku and Minesweeper keep their time only while you play.
 
 Each arcade game waits for your first key, and a key after game over restarts at once. Switching games keeps each run paused where you left it; the first Space after coming back only continues it. A paused run is kept until you quit Context Window.
 
@@ -142,7 +142,7 @@ Context Window remembers your last game (it reopens on it, the board games inclu
 
 ### Sudoku
 
-A 9×9 board of 23 px cells, with heavier lines around each 3×3 box. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt the arcade games show; Space or a click takes the keyboard. Every puzzle has exactly one solution and is made on your Mac in the background, graded by the solving techniques it needs:
+A 9×9 board of 23 px cells, with heavier lines around each 3×3 box. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt the arcade games show; Space or a click anywhere on it takes the keyboard, and that click does nothing else. Every puzzle has exactly one solution and is made on your Mac in the background, graded by the solving techniques it needs:
 
 - **easy:** naked and hidden singles only;
 - **medium:** also needs locked candidates (pointing or claiming) or naked or hidden pairs;
@@ -186,7 +186,7 @@ The nudge is the simplest step available, trying the techniques in the grader's 
 
 If any of your entries differs from the solution, the nudge is "One of your numbers is wrong", without saying which, and nothing lights up. When none of these techniques finds a step, it reads "No simple step from here". Hints are never saved or counted, and change no times or stats.
 
-**Mouse.** Clicking a cell moves the cursor there; clicking a level row on the picker starts that level. Either one takes the keyboard, like Space.
+**Mouse.** Once the panel has the keyboard, clicking a cell moves the cursor there, and clicking a level row on the picker starts that level.
 
 **The timer** counts only while the board is on screen and the panel has the keyboard, and stops after 60 seconds with no key or click in the panel, so walking away doesn't spoil a time. Taking the keyboard counts as activity, so it runs from the moment you're in.
 
@@ -196,7 +196,7 @@ When the thread you're waiting on finishes mid-puzzle, nothing changes in Sudoku
 
 ### Minesweeper
 
-Open every cell that isn't a mine. Each open cell shows how many of its eight neighbours are mines. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click takes the keyboard.
+Open every cell that isn't a mine. Each open cell shows how many of its eight neighbours are mines. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click anywhere on it takes the keyboard, and that click does nothing else.
 
 | Level | Board | Mines |
 |---|---|---|
@@ -228,7 +228,7 @@ Each board is made in the background: a random board with no mine on or around t
 
 `x` and `z` are matched by key position (side by side on the bottom row), digits by key, top row and keypad alike.
 
-**Mouse.** Clicking a cell opens it, or chords on an open number; right-clicking or ⌃-clicking a cell flags or unflags it. Either moves the cursor there. Clicking a level row on the picker starts that level. Any of these takes the keyboard, like Space.
+**Mouse.** Once the panel has the keyboard, clicking a cell opens it, or chords on an open number; right-clicking or ⌃-clicking a cell flags or unflags it. Either moves the cursor there. Clicking a level row on the picker starts that level. All of these work once the panel has the keyboard.
 
 **A mine.** Opening a mine (only possible by guessing, or by chording with a wrong flag) ends the board: every mine shows, the one opened is marked red, and a flag on a safe cell is crossed out. The board dims and the level picker is laid over it on a see-through card headed "Boom." in red, so the board still shows behind it; the keys line reads "1-3 start a board". The board counts as played, not won. 1, 2 or 3, or a click on a level row, start that level straight away; any other key or a click elsewhere on the board takes the board away, leaving the picker on its own.
 
@@ -240,7 +240,7 @@ Each board is made in the background: a random board with no mine on or around t
 
 ### Chess
 
-Chess puzzles: find the winning line. Each puzzle is a position from a real game where the side to move has a tactic. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click takes the keyboard.
+Chess puzzles: find the winning line. Each puzzle is a position from a real game where the side to move has a tactic. Until the panel has the keyboard, the board (or level picker) is dimmed under the same "Space to play" prompt as Sudoku; Space or a click anywhere on it takes the keyboard, and that click does nothing else.
 
 **The puzzles** are 3,000 from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (public domain, CC0), 1,000 per level, all well liked and much played, with solutions of one to four of your moves:
 
@@ -276,7 +276,7 @@ After your last move the header reads "solved" (in green) and the final position
 
 `?` matches the typed character, so it works on any keyboard layout.
 
-**Mouse.** Click one of your pieces, then the square to move it to. Clicking another of your pieces picks that one up instead; clicking an empty square it can't reach, or the piece itself, puts it back. A click also moves the cursor there. Clicking a level row on the picker starts that level. Any of these takes the keyboard, like Space.
+**Mouse.** Once the panel has the keyboard, click one of your pieces, then the square to move it to. Clicking another of your pieces picks that one up instead; clicking an empty square it can't reach, or the piece itself, puts it back. A click also moves the cursor there. Clicking a level row on the picker starts that level. All of these work once the panel has the keyboard.
 
 **Stats.** Per level: puzzles played (each one started), solved first try (no wrong move, no hint), and the current streak of first-try solves; a wrong move or hint ends the streak when that puzzle is solved, giving up ends it at once. The best streak is kept too.
 
