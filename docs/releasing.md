@@ -48,7 +48,7 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    1. refuses a dirty tree, a branch other than `main`, an existing `v1.0.0` tag or GitHub release, an appcast that already lists `1.0.0`, `gh` not signed in, or a missing notarization profile;
    2. runs `swift test`;
    3. sets `CFBundleShortVersionString` to `1.0.0` and `CFBundleVersion` to the previous value plus one in `Resources/Info.plist`, commits "Release 1.0.0" and tags `v1.0.0`;
-   4. builds `build/Context Window.app` with `scripts/build-app.sh` and stops if it is ad-hoc signed;
+   4. builds `build/Context Window.app` with `scripts/build-app.sh` (universal, see [Universal build](#universal-build)) and stops if it is ad-hoc signed;
    5. re-signs `cw-hook`, then the app, with the hardened runtime and a secure timestamp;
    6. zips the app, notarizes it with `xcrun notarytool submit --keychain-profile context-window --wait` and staples the ticket;
    7. builds `build/ContextWindow-1.0.0.dmg` (UDZO, volume "Context Window", the app plus an `Applications` link), signs it, notarizes it and staples it;
@@ -99,6 +99,22 @@ scripts/release.sh --dry-run 0.9.0
 ```
 
 The same build, signing, notarization and DMG, with the version applied only to the built bundle: `Resources/Info.plist` is left alone and nothing is committed or tagged. A dry run also works off `main` or with uncommitted changes (it warns), and without the notarization profile it stops after signing. It never pushes, creates a GitHub release or changes the appcast.
+
+## Universal build
+
+`scripts/build-app.sh` builds one app for Apple silicon and Intel: `swift build -c release --arch arm64 --arch x86_64`, which puts universal `ContextWindow` and `cw-hook` binaries in `.build/out/Products/Release`. `Sparkle.framework` comes from Sparkle's binary xcframework, which is already universal, so it's copied as is. Both executables keep a deployment target of macOS 14. The build prints a warning that x86_64 is deprecated "for your deployment target (macOS 27.2)": it names the host's macOS, not the app's, and is harmless. Plain `swift build` and `swift test` stay native (arm64) and fast; they share `.build/out/Products/<config>` with the universal build, so switching between a plain release build and `build-app.sh` relinks.
+
+To check a build:
+
+```bash
+lipo -archs "build/Context Window.app/Contents/MacOS/ContextWindow"
+```
+
+```bash
+echo -n | arch -x86_64 "build/Context Window.app/Contents/MacOS/cw-hook"
+```
+
+The first prints `x86_64 arm64`; the second runs the Intel slice under Rosetta and exits 0 without writing anything.
 
 ## Signing
 
