@@ -31,7 +31,8 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    ```
 
    On another Mac, import it with `generate_keys -f <file>`, then delete the file.
-5. **GitHub CLI** signed in with push access to `arjitj2/context-window` (`gh auth status`). `release.sh` pushes the tag and creates the release with it.
+5. **Python 3** (the one that comes with the Xcode command line tools is enough). `release.sh` installs a pinned [dmgbuild](https://github.com/dmgbuild/dmgbuild) into a virtual environment at `.build/dmgbuild-venv` the first time it runs, and reuses it after that.
+6. **GitHub CLI** signed in with push access to `arjitj2/context-window` (`gh auth status`). `release.sh` pushes the tag and creates the release with it.
 
 ## Cutting a release
 
@@ -51,7 +52,7 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    4. builds `build/Context Window.app` with `scripts/build-app.sh` (universal, see [Universal build](#universal-build)) and stops if it is ad-hoc signed;
    5. re-signs `cw-hook`, then the app, with the hardened runtime and a secure timestamp;
    6. zips the app, notarizes it with `xcrun notarytool submit --keychain-profile context-window --wait` and staples the ticket;
-   7. builds `build/ContextWindow-1.0.0.dmg` (UDZO, volume "Context Window", the app plus an `Applications` link), signs it, notarizes it and staples it;
+   7. builds `build/ContextWindow-1.0.0.dmg` with dmgbuild (UDZO, volume "Context Window", the app plus an `Applications` link, laid out as in [The DMG window](#the-dmg-window)), signs it, notarizes it and staples it;
    8. verifies with `codesign --verify --deep --strict`, `spctl -a -vv` on the app, `spctl -a -vv -t install` on the DMG and `stapler validate` on both;
    9. signs the DMG for Sparkle with `sign_update` (EdDSA key from the login keychain; allow the keychain prompt);
    10. pushes the `v1.0.0` tag (not `main`) and runs `gh release create v1.0.0 --repo arjitj2/context-window` with two assets: `ContextWindow-1.0.0.dmg` and the same file as `ContextWindow.dmg`. The stable name is what `https://github.com/arjitj2/context-window/releases/latest/download/ContextWindow.dmg`, the site's Download button and `/download` resolve to, so it always serves the newest release;
@@ -99,6 +100,19 @@ scripts/release.sh --dry-run 0.9.0
 ```
 
 The same build, signing, notarization and DMG, with the version applied only to the built bundle: `Resources/Info.plist` is left alone and nothing is committed or tagged. A dry run also works off `main` or with uncommitted changes (it warns), and without the notarization profile it stops after signing. It never pushes, creates a GitHub release or changes the appcast.
+
+## The DMG window
+
+Opening the DMG shows a 640×400 window with no toolbar or sidebar. The app is on the left, an orange arrow points right, and an `Applications` link is on the right, under the heading "Drag it into *Applications.*" with `contextwindow.arjit.me` at the bottom, on the site's dotted paper. Icons are 112 points and their names are shown without extensions.
+
+- `Resources/dmg/settings.py` is dmgbuild's settings: window size, icon size and positions, and which panes are hidden. `release.sh` passes it the app's and background's paths.
+- `Resources/dmg/background.tiff` is the background, with 1x and 2x images in one file so Finder uses the sharp one on Retina displays. `scripts/render-dmg-background.swift` draws it with AppKit, in Iowan Old Style and Menlo, which come with macOS. To change it, edit the script and run:
+
+  ```bash
+  swift scripts/render-dmg-background.swift
+  ```
+
+  The arrow and icon positions in the script match `icon_locations` in `settings.py`, so move both together.
 
 ## Universal build
 
