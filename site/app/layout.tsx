@@ -26,11 +26,14 @@ const title = "Context Window: stay in context while your agent works";
 const description =
   "A free macOS menu bar app. While Claude or Codex works, a tiny keyboard game slides into the corner of your screen, so you don't drift off to scroll. One key takes you back when your agent is ready.";
 
+// What a shared link shows: says outright that it's a tiny game while your agent works.
+const shareTitle = "Context Window: a tiny keyboard game while your agent works";
+
 const ogImage = {
-  url: "/og-image.png",
+  url: "/og.png",
   width: 1200,
   height: 630,
-  alt: "Context Window: stay in context while your agent works. A free menu bar app for Mac.",
+  alt: "Context Window, free for Mac: a tiny keyboard game while Claude or Codex works. One key takes you back.",
 };
 
 export const metadata: Metadata = {
@@ -40,7 +43,7 @@ export const metadata: Metadata = {
   applicationName: "Context Window",
   alternates: { canonical: "/" },
   openGraph: {
-    title,
+    title: shareTitle,
     description,
     url: "https://contextwindow.arjit.me",
     siteName: "Context Window",
@@ -49,7 +52,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title,
+    title: shareTitle,
     description,
     images: [ogImage],
   },
