@@ -84,6 +84,17 @@ if ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; the
   fi
 fi
 
+# dmgbuild (pinned) in a venv under .build, made once; it writes the DMG window's layout without Finder.
+DMGBUILD_VERSION="1.6.5"
+DMGBUILD_VENV=".build/dmgbuild-venv"
+DMGBUILD="$DMGBUILD_VENV/bin/dmgbuild"
+if ! "$DMGBUILD_VENV/bin/pip" show dmgbuild 2>/dev/null | grep -qx "Version: $DMGBUILD_VERSION"; then
+  step "Setting up dmgbuild $DMGBUILD_VERSION in $DMGBUILD_VENV"
+  rm -rf "$DMGBUILD_VENV"
+  python3 -m venv "$DMGBUILD_VENV" || die "couldn't make a Python venv for dmgbuild"
+  "$DMGBUILD_VENV/bin/pip" install -q "dmgbuild==$DMGBUILD_VERSION" || die "couldn't install dmgbuild $DMGBUILD_VERSION"
+fi
+
 IDENTITY="${CW_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [ -n "$IDENTITY" ] || die "no Developer ID Application identity in the keychain"
 echo "Signing identity: $IDENTITY"
@@ -157,12 +168,11 @@ rm -f "$ZIP"
 xcrun stapler staple "$APP"
 
 step "Building $DMG"
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cw-dmg.XXXXXX")"
-trap 'rm -rf "$STAGE"' EXIT
-ditto "$APP" "$STAGE/Context Window.app"
-ln -s /Applications "$STAGE/Applications"
+# dmgbuild lays out the window (background, icon positions, size) from Resources/dmg/settings.py.
 rm -f "$DMG"
-hdiutil create -volname "Context Window" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+"$DMGBUILD" -s Resources/dmg/settings.py -D app="$PWD/$APP" -D background="$PWD/Resources/dmg/background.tiff" \
+  "Context Window" "$DMG" 2>&1 | grep -v "is deprecated" || true
+[ -f "$DMG" ] || die "dmgbuild didn't make $DMG"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 step "Notarizing the DMG"
