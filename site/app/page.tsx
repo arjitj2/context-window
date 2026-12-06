@@ -39,16 +39,21 @@ function Hero() {
           </div>
         </div>
 
-        {/* The panel recording: docs/media/demo.gif, made by scripts/record-demo.sh (made-up threads). */}
+        {/* The panel recording, made by scripts/record-demo.sh (made-up threads). */}
         <figure className="corner" data-media-slot="panel-recording">
           <div className="corner-media">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/demo.gif"
-              alt="The Context Window panel: Runner playing above a list of agent threads, one of which finishes"
+            <video
+              autoPlay
+              loop
+              muted
+              playsInline
+              poster="/demo-poster.png"
               width={752}
               height={564}
-            />
+              aria-label="The Context Window panel: Runner playing above a list of agent threads, one of which finishes"
+            >
+              <source src="/demo.mp4" type="video/mp4" />
+            </video>
           </div>
           <figcaption>The panel, in its corner</figcaption>
         </figure>

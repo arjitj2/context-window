@@ -97,12 +97,17 @@ final class GameView: NSView {
     @objc private func tick(_ link: CADisplayLink) {
         defer { lastTimestamp = link.timestamp }
         guard let last = lastTimestamp else { return }
+        advance(by: link.timestamp - last)
+    }
+
+    /// Moves the current game on by `dt` seconds (the display link calls this each frame; demo frames, on a fixed clock).
+    func advance(by dt: Double) {
         if let board {
-            if window?.isKeyWindow == true, mode == .game { board.game.tick(link.timestamp - last, now: Date()) }
+            if window?.isKeyWindow == true, mode == .game { board.game.tick(dt, now: Date()) }
         } else if isPlaying, mode == .game, !rotation.isPaused(current) {
             let wasOver = games[current].isOver
             autopilot?(&games[current])
-            games[current].step(dt: link.timestamp - last)
+            games[current].step(dt: dt)
             if !wasOver, games[current].isOver {
                 memory?.record(score: games[current].score, game: type(of: games[current]).title)
             }

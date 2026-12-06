@@ -2,82 +2,159 @@ import AppKit
 import ContextWindowCore
 import ContextWindowGames
 
-/// `ContextWindow --demo`: the panel with made-up threads, playing Runner by itself, for recording the
-/// demo GIF (`scripts/record-demo.sh`). It touches nothing of the user's: its files live in a temporary
-/// folder, and it installs no hooks, reads no Claude or Codex logs or windows, registers no hotkey, shows
-/// no menu bar item and never checks for updates. It prints the panel's window number to stdout once
-/// the panel is up, so the recorder can capture just that window.
+/// `ContextWindow --demo`: the panel with made-up threads, playing Runner by itself, for the demo GIF and
+/// video (`scripts/record-demo.sh`). It touches nothing of the user's: its files live in a temporary folder,
+/// and it installs no hooks, reads no Claude or Codex logs or windows, registers no hotkey, shows no menu
+/// bar item and never checks for updates.
+///
+/// With `--demo-frames <dir> [--fps 50] [--seconds 10]` it shows no window at all: it steps the demo on a
+/// fixed clock (exactly 1/fps per frame), draws the panel into a 2x bitmap after each step, writes the
+/// frames as numbered PNGs and quits. Without it, the panel appears in its corner and plays in real time.
 final class DemoAppDelegate: NSObject, NSApplicationDelegate {
     static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
 
-    /// Seconds from the panel appearing to the game starting, and to the waited-on thread finishing.
-    private static let startAfter = 1.0
-    private static let readyAfter = 7.0
+    /// Seconds into the demo when the game starts, and when the waited-on thread finishes.
+    private static let startAt = 0.0
+    private static let readyAt = 7.0
 
-    private var panel: GamePanel!
+    private var panel: GamePanel?
+    private var content: DemoPanelView!
     private var gameView: GameView!
     private var strip: QueueStripView!
     private var queue = ConversationQueue()
     private var tempDir: URL!
     private var tickTimer: Timer?
+    /// The demo's clock: `start` plus the time the demo has run (simulated when rendering frames).
+    private let start = Date()
+    private var elapsed = 0.0
+    private var now: Date { start.addingTimeInterval(elapsed) }
+    private var started = false
+    private var ready = false
 
     private static let waitedOn = ConversationID(agent: .claude, id: "demo-auth")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("ContextWindowDemo-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        queue = Self.madeUpQueue(now: Date())
-        buildPanel()
-        panel.slideIn()
-        print("window \(panel.windowNumber)")
-        fflush(stdout)
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.startAfter) { [weak self] in
-            guard let self else { return }
-            gameView.autopilot = { game in
-                guard var runner = game as? Runner else { return }
-                RunnerAutopilot.drive(&runner)
-                game = runner
-            }
+        queue = Self.madeUpQueue(now: start)
+        buildContent()
+        if let dir = Self.argument("--demo-frames") {
+            let fps = Self.argument("--fps").flatMap(Double.init) ?? 50
+            let seconds = Self.argument("--seconds").flatMap(Double.init) ?? 10
+            let count = renderFrames(to: URL(fileURLWithPath: dir), fps: fps, seconds: seconds)
+            print("frames \(count)")
+            fflush(stdout)
+            NSApp.terminate(nil)
+        } else {
+            showLive()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readyAfter) { [weak self] in
-            guard let self else { return }
-            queue.apply(AgentEvent(conversation: Self.waitedOn, signal: .done, at: Date()))
-            strip.queue = queue
-        }
-        // Keeps the status list's clocks ticking.
-        tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.strip.needsDisplay = true }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         try? FileManager.default.removeItem(at: tempDir)
     }
 
-    private func buildPanel() {
-        panel = GamePanel(corner: .bottomRight)
-        // A solid background: the usual see-through HUD material would blur whatever is behind the panel
-        // on the recording Mac's screen into the capture.
-        if let background = panel.contentView as? NSVisualEffectView {
-            background.blendingMode = .withinWindow
-            background.layer?.backgroundColor = NSColor(white: 0.14, alpha: 1).cgColor
+    private static func argument(_ name: String) -> String? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
+    // MARK: Timeline
+
+    /// Starts the autopilot and finishes the waited-on thread when their time comes.
+    private func runTimeline() {
+        if !started, elapsed >= Self.startAt {
+            started = true
+            gameView.autopilot = { game in
+                guard var runner = game as? Runner else { return }
+                RunnerAutopilot.drive(&runner)
+                game = runner
+            }
         }
-        gameView = GameView(frame: NSRect(origin: .zero, size: panel.frame.size), boards: [])
-        gameView.autoresizingMask = [.width, .height]
+        if !ready, elapsed >= Self.readyAt {
+            ready = true
+            queue.apply(AgentEvent(conversation: Self.waitedOn, signal: .done, at: now))
+            strip.queue = queue
+        }
+    }
+
+    // MARK: Frames
+
+    /// Steps the demo `1 / fps` at a time and writes each frame as `00000.png`, `00001.png`, … in `dir`.
+    private func renderFrames(to dir: URL, fps: Double, seconds: Double) -> Int {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let count = Int((seconds * fps).rounded())
+        let dt = 1 / fps
+        for frame in 0..<count {
+            elapsed = Double(frame) * dt
+            runTimeline()
+            if frame > 0 { gameView.advance(by: dt) }
+            guard let png = renderPNG() else { return frame }
+            try? png.write(to: dir.appendingPathComponent(String(format: "%05d.png", frame)))
+        }
+        return count
+    }
+
+    /// The panel drawn at 2x into a PNG, with transparent corners outside its rounded shape.
+    private func renderPNG() -> Data? {
+        let size = content.bounds.size
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = size
+        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+            content.cacheDisplay(in: content.bounds, to: rep)
+        }
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    // MARK: Live
+
+    private func showLive() {
+        let panel = GamePanel(corner: .bottomRight)
+        self.panel = panel
+        // The demo's own solid background replaces the see-through HUD material, which would blur
+        // whatever is behind the panel into a screen recording.
+        content.frame = NSRect(origin: .zero, size: panel.frame.size)
+        content.autoresizingMask = [.width, .height]
+        panel.contentView = content
+        panel.setHeights(gameArea: gameView.gameAreaHeight, listHeight: strip.preferredHeight)
+        panel.slideIn()
+        // The game steps on the display link (GameView); this runs the timeline and the list's clocks.
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            elapsed = Date().timeIntervalSince(start)
+            runTimeline()
+            strip.needsDisplay = true
+        }
+    }
+
+    // MARK: Building
+
+    private func buildContent() {
+        gameView = GameView(frame: .zero, boards: [])
         gameView.memory = Self.madeUpMemory(in: tempDir)
         gameView.forcePlaying = true
         strip = QueueStripView(frame: .zero)
-        strip.autoresizingMask = [.width]
         strip.queue = queue
         strip.pinned = Self.waitedOn
         strip.isPlaying = true
-        strip.frame = NSRect(x: 0, y: 0, width: GamePanel.width, height: strip.preferredHeight)
-        gameView.stripHeight = strip.preferredHeight
+        strip.clock = { [weak self] in self?.now ?? Date() }
+        let listHeight = strip.preferredHeight
+        let size = NSSize(width: GamePanel.width, height: gameView.gameAreaHeight + listHeight)
+        content = DemoPanelView(frame: NSRect(origin: .zero, size: size))
+        content.appearance = NSAppearance(named: .darkAqua)
+        gameView.frame = content.bounds
+        gameView.autoresizingMask = [.width, .height]
+        gameView.stripHeight = listHeight
+        strip.frame = NSRect(x: 0, y: 0, width: size.width, height: listHeight)
+        strip.autoresizingMask = [.width]
         gameView.addSubview(strip)
-        panel.contentView?.addSubview(gameView)
-        let close = CloseButton(frame: NSRect(x: GamePanel.width - 36, y: panel.frame.height - 30, width: 22, height: 22))
+        content.addSubview(gameView)
+        let close = CloseButton(frame: NSRect(x: size.width - 36, y: size.height - 30, width: 22, height: 22))
         close.autoresizingMask = [.minXMargin, .minYMargin]
-        panel.contentView?.addSubview(close)
-        panel.setHeights(gameArea: gameView.gameAreaHeight, listHeight: strip.preferredHeight)
+        content.addSubview(close)
     }
 
     /// Three made-up threads: the one being waited on (working), one done, one that needs you.
@@ -103,5 +180,14 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
         let json = #"{"lastGame":"Runner","best":{"Runner":268},"recentRuns":[]}"#
         try? Data(json.utf8).write(to: file)
         return GameMemory(file: file)
+    }
+}
+
+/// The demo panel's background: the HUD's dark rounded shape, solid, drawn by the view itself so it also
+/// shows up when the panel is rendered into a bitmap.
+private final class DemoPanelView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(white: 0.14, alpha: 1).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).fill()
     }
 }
