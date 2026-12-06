@@ -6,7 +6,7 @@
 
 <p align="center">A free macOS menu bar app that gives you a tiny keyboard game while your coding agent works, and one key back when it's done.</p>
 
-Your agent takes two minutes. Your scroll through X takes twenty. Context Window keeps you in context while your agent does its work.
+Your agent takes two minutes. Your "quick check" of X and Slack takes twenty. Context Window keeps you in context while your agent does its work.
 
 <p align="center"><img src="docs/media/demo.gif" alt="The Context Window panel: Runner playing above a list of agent threads, one of which finishes" width="480"></p>
 
@@ -20,8 +20,8 @@ Requires macOS 14 or later, on Apple silicon or Intel. Context Window checks for
 ## How it works
 
 - Works with **Claude Desktop** and **Codex Desktop**, for local and cloud threads.
-- While an agent works on the thread you're looking at, a small game slides into a screen corner. Space to play.
-- Switch to another app while it works, and a small panel shows your threads instead: what's working, what's done, what needs you.
+- **Game mode:** while an agent works on the thread you're looking at, a small game slides into a screen corner. Space to play.
+- **Glance mode:** switch to another app (your browser, Slack, your editor) while agents work, and the panel shows only your threads: what's working, what's done, what needs you, and how long your agents have been waiting on you. Click a row to jump back. It never takes a key you're using.
 - When the agent is ready, press Enter and you're back in that conversation.
 
 [`docs/behavior.md`](docs/behavior.md) has the details: when the panel appears and hides, every key, and which conversations it sees.

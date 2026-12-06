@@ -9,6 +9,7 @@ export default function Home() {
         <Hero />
         <WorksWith />
         <HowItWorks />
+        <Glance />
         <Games />
         <Privacy />
         <Closing />
@@ -29,8 +30,8 @@ function Hero() {
             Stay in context <em>while your agent works.</em>
           </h1>
           <p className="lede">
-            Your agent takes two minutes. Your scroll through X takes twenty. Context Window keeps
-            you in context while your agent does its work.
+            Your agent takes two minutes. Your &ldquo;quick check&rdquo; of X and Slack takes twenty.
+            Context Window keeps you in context while your agent does its work.
           </p>
           <div className="cta">
             <div className="cta-buttons">
@@ -126,6 +127,73 @@ function HowItWorks() {
           </p>
         </li>
       </ol>
+    </section>
+  );
+}
+
+/* Glance mode: in any other app, the panel shows the status list alone. Drawn in HTML
+   (made-up threads), in the panel's own colors. */
+function Glance() {
+  return (
+    <section className="section glance" aria-labelledby="glance-title">
+      <header className="section-head">
+        <h2 id="glance-title">
+          Somewhere else? <em>A glance at your threads.</em>
+        </h2>
+      </header>
+
+      <div className="glance-body">
+        <div className="glance-copy">
+          <p>
+            Switch to your browser, Slack or your editor while agents work, and
+            the game stays away. A small panel shows your threads instead:
+            what&rsquo;s working, what&rsquo;s done, what needs you, and how
+            long your agents have been waiting on you.
+          </p>
+          <p>
+            It never takes a key you&rsquo;re using. Click a row to jump back to
+            that conversation, or press <kbd>⌃⌥Space</kbd> then <kbd>↩</kbd>.
+            Start typing and it gets out of the way.
+          </p>
+        </div>
+
+        <div className="glance-frame">
+          <figure
+            className="glance-panel"
+            aria-label="Glance mode: the status list alone, three agent threads with their times"
+          >
+            <p className="gp-banner">
+              <strong>Waiting on you for 3:20</strong> · 2 ready
+            </p>
+            <ul className="gp-rows">
+              <li className="gp-row">
+                <span className="gp-sel">▸</span>
+                <span className="gp-mark gp-needs">!</span>
+                <span className="gp-title">Fix flaky checkout test</span>
+                <span className="gp-time gp-needs">needs you 0:45</span>
+                <span className="gp-go">↩</span>
+              </li>
+              <li className="gp-row">
+                <span className="gp-sel" />
+                <span className="gp-mark gp-done">✓</span>
+                <span className="gp-title">Write migration for invoices</span>
+                <span className="gp-time gp-done">done 3:20</span>
+                <span className="gp-go" />
+              </li>
+              <li className="gp-row">
+                <span className="gp-sel" />
+                <span className="gp-mark gp-working">●</span>
+                <span className="gp-title">Refactor auth middleware</span>
+                <span className="gp-time">working 6:12</span>
+                <span className="gp-go" />
+              </li>
+            </ul>
+            <p className="gp-keys">
+              <b>⌃⌥Space</b> focus · or click a row
+            </p>
+          </figure>
+        </div>
+      </div>
     </section>
   );
 }
