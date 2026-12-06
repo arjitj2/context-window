@@ -157,10 +157,22 @@ The script then puts the frames on a 4:3 backdrop in the site's corner orange an
 
 ## Rendering the games' pictures
 
-The pictures in the site's games catalog, `site/public/games/<game>.png`, come from:
+The site's games catalog shows a short looping clip of each quick game and a still of each longer game, all in `site/public/games/`. Both scripts build the app, copy it to a temporary folder and run the copy as `ContextWindow --demo --demo-still <game> …`. That draws one game's board alone (no header, keys line or status list) at 2x, with no window and nothing captured from the screen. The quick games run from their usual fixed seeds on a fixed clock (1/60 s steps, or `--fps`), with Space tapped at `--taps` times and held over `--holds` spans, or pressed by the game's own autopilot with `--autopilot 1`; it prints "over" if the run ended. The same arguments always give the same pictures. Your running copy of Context Window is left alone; a copy that hangs is stopped by its PID.
+
+The quick games' clips, `<game>.mp4` with `<game>.png` as the poster, come from:
+
+```bash
+scripts/render-game-clips.sh [game …]
+```
+
+It runs each quick game with `--autopilot 1 --from <seconds> --at <seconds> --frames <folder>`, which writes one numbered PNG per step from `--from` to `--at`. The autopilots (`Autopilot` in `ContextWindowGames`, one per game, tested to outlast the clip on every seed they're tested with) press Space the way a steady player would. Each clip is 5 s of play from a moment the script picks per game; the half second played after it is cross-faded over its start, so the loop has no cut. The clip is H.264 at 60 fps (`yuv420p`, CRF 26, `+faststart`, no audio), tens of KB each, and the poster is its first frame, reduced to a 64-color palette.
+
+The longer games' stills, `sudoku.png`, `minesweeper.png` and `chess.png`, come from:
 
 ```bash
 scripts/render-game-stills.sh
 ```
 
-It builds the app, copies it to a temporary folder and runs the copy once per game as `ContextWindow --demo --demo-still <game> --at <seconds> --out <file>`. That draws one game's board alone (no header, keys line or status list) at 2x, with no window and nothing captured from the screen. The arcade games run from their usual fixed seeds on a fixed 1/60 s clock, with Space tapped at `--taps` times and held over `--holds` spans (Runner can play itself with `--autopilot 1`); the script lists the moment and inputs for each. The board games are set up from fixed seeds: Sudoku part filled with pencil marks, Minesweeper opened from its start with two flags, Chess with the piece to move picked up. The same arguments always give the same picture. The board games' pictures share one 560×500 frame, and every picture is reduced to a 64-color palette with `ffmpeg`. Your running copy of Context Window is left alone; a copy that hangs is stopped by its PID.
+It runs each board game as `--demo-still <game> --out <file>`. The board games are set up from fixed seeds: Sudoku part filled with pencil marks, Minesweeper opened from its start with two flags, Chess with the piece to move picked up. The three share one 560×500 frame, and each is reduced to a 64-color palette with `ffmpeg`.
+
+On the site, a quick game's card shows the poster and plays the muted clip while the pointer is over the card on a wide screen with a mouse, and while the card is in view on touch or narrow screens. With reduced motion it stays on the poster.

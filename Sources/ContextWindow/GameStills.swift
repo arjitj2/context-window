@@ -4,17 +4,22 @@ import ContextWindowGames
 /// `ContextWindow --demo --demo-still <game> --at <seconds> --out <file.png>`: one game's board alone, as
 /// the panel draws it, at 2x, for the site's games catalog (`scripts/render-game-stills.sh`).
 ///
-/// Shows no window. The arcade games run on a fixed clock (1/60 s steps) from their usual fixed seeds,
-/// with Space tapped at `--taps 0.2,0.9` and held over `--holds 0.2-0.5` (Runner can play itself with
-/// `--autopilot 1`), so the same arguments always
-/// give the same picture; it prints "over" if the run ended before `--at`. The board games are set up
+/// Shows no window. The arcade games run on a fixed clock (1/fps s steps, 60 by default) from their usual
+/// fixed seeds, with Space tapped at `--taps 0.2,0.9` and held over `--holds 0.2-0.5`, or pressed by the
+/// game's autopilot with `--autopilot 1`, so the same arguments always give the same picture; it prints
+/// "over" if the run ended before `--at`. With `--frames <dir>` (and `--from <seconds>`) instead of `--out`,
+/// an arcade game is written as a clip: one numbered PNG (`00000.png`, …) per step from `--from` to `--at`
+/// (`scripts/render-game-clips.sh`). The board games are set up
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
 /// opened with two flags, Chess with the piece to move picked up. Their files live in a temporary folder.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
     static func render(arguments: [String: String], tempDir: URL) -> String? {
-        guard let name = arguments["--demo-still"], let out = arguments["--out"] else { return nil }
+        guard let name = arguments["--demo-still"] else { return nil }
+        let out = arguments["--out"], frames = arguments["--frames"].map { URL(fileURLWithPath: $0) }
+        guard out != nil || frames != nil else { return nil }
         let at = arguments["--at"].flatMap(Double.init) ?? 0
+        let from = arguments["--from"].flatMap(Double.init) ?? 0
         let fps = arguments["--fps"].flatMap(Double.init) ?? 60
 
         let sudoku = SudokuGame(store: SudokuStore(file: tempDir.appendingPathComponent("sudoku.json"))) { _ in }
@@ -26,7 +31,23 @@ enum GameStills {
                            ChessGame.title].first(where: { $0.lowercased() == name.lowercased() }),
               gameView.show(title) else { return nil }
 
+        // The panel at the current game's height with no status list under it; only the game is kept. It's made
+        // at the first picture, once a board game is set up (its height depends on what's on it).
+        var content: DemoPanelView?
+        func picture() -> Data? {
+            if content == nil {
+                let panel = DemoPanelView(frame: NSRect(x: 0, y: 0, width: GamePanel.width, height: gameView.gameAreaHeight))
+                panel.appearance = NSAppearance(named: .darkAqua)
+                gameView.stripHeight = 0
+                gameView.frame = panel.bounds
+                panel.addSubview(gameView)
+                content = panel
+            }
+            return content.flatMap { DemoPanelView.png(of: $0, rect: gameView.gameDrawingRect) }
+        }
+
         var note = ""
+        var written = 0
         let now = Date()
         switch title {
         case SudokuGame.title: setUpSudoku(sudoku, now: now)
@@ -38,24 +59,26 @@ enum GameStills {
         default:
             let taps = numbers(arguments["--taps"]).map { ($0, $0) }
             let holds = strings(arguments["--holds"]).compactMap(range)
-            if arguments.keys.contains("--autopilot"), title == Runner.title {
-                gameView.autopilot = { game in
-                    guard var runner = game as? Runner else { return }
-                    RunnerAutopilot.drive(&runner)
-                    game = runner
+            if arguments.keys.contains("--autopilot") { gameView.autopilot = Autopilot.drive }
+            if let frames {
+                try? FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+                let first = Int((from * fps).rounded())
+                play(gameView, presses: taps + holds, until: at, fps: fps) { frame in
+                    guard frame >= first, let png = picture() else { return }
+                    try? png.write(to: frames.appendingPathComponent(String(format: "%05d.png", frame - first)))
+                    written += 1
                 }
+            } else {
+                play(gameView, presses: taps + holds, until: at, fps: fps)
             }
-            play(gameView, presses: taps + holds, until: at, fps: fps)
             if gameView.currentIsOver { note = "over" }
         }
 
-        // The panel at the current game's height with no status list under it; only the game is kept.
-        let content = DemoPanelView(frame: NSRect(x: 0, y: 0, width: GamePanel.width, height: gameView.gameAreaHeight))
-        content.appearance = NSAppearance(named: .darkAqua)
-        gameView.stripHeight = 0
-        gameView.frame = content.bounds
-        content.addSubview(gameView)
-        guard let png = DemoPanelView.png(of: content, rect: gameView.gameDrawingRect) else { return nil }
+        if let frames {
+            guard written > 0 else { return nil }
+            return "wrote \(written) frames to \(frames.path)" + (note.isEmpty ? "" : " (\(note))")
+        }
+        guard let out, let png = picture() else { return nil }
         do {
             try png.write(to: URL(fileURLWithPath: out))
         } catch {
@@ -67,8 +90,10 @@ enum GameStills {
     // MARK: Arcade games
 
     /// Runs the current game from the start to `end` in steps of 1/fps, holding Space over each press's span
-    /// (a tap's span is empty: pressed and let go in the same step).
-    private static func play(_ gameView: GameView, presses: [(Double, Double)], until end: Double, fps: Double) {
+    /// (a tap's span is empty: pressed and let go in the same step). `drawn(n)` is called after step n,
+    /// with the game n + 1 steps in.
+    private static func play(_ gameView: GameView, presses: [(Double, Double)], until end: Double, fps: Double,
+                             drawn: (Int) -> Void = { _ in }) {
         let dt = 1 / fps
         var held = false
         for frame in 0..<Int((end * fps).rounded()) {
@@ -84,6 +109,7 @@ enum GameStills {
                 held = false
             }
             gameView.advance(by: dt)
+            drawn(frame)
         }
     }
 
