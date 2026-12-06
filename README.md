@@ -50,9 +50,10 @@ Tab switches games.
 
 Everything below is in the menu bar icon's menu (a small window outline with its bottom-right corner filled in).
 
-- **Claude Code threads:** on first launch, or from **Settings ▸ Connect to Claude Code…**, Context Window shows you the exact change it will make to `~/.claude/settings.json` before making it. It adds five hooks, backs up the old file, and never touches your other hooks.
+- **First launch:** a Welcome window walks through the setup below and offers to open Context Window at login.
+- **Claude Code threads:** from the Welcome window, or **Settings ▸ Connect to Claude Code…**, Context Window shows you the exact change it will make to `~/.claude/settings.json` before making it. It adds five hooks, backs up the old file, and never touches your other hooks.
 - **Cloud threads** (Claude cloud threads and Codex cloud tasks, optional): **Settings ▸ Turn on cloud threads…**, then grant the macOS Accessibility permission.
-- **Codex:** nothing to set up. Context Window reads Codex's session logs.
+- **Codex:** nothing to set up. Context Window reads Codex's session logs. If you only use Codex, skip the Claude Code step.
 
 ## Privacy
 

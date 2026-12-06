@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenu!
     private let updater = Updater()
     private var connectWindow: ConnectWindow?
+    private var welcomeWindow: WelcomeWindow?
     private let focus = FocusHandoff()
     private var monitor: AgentMonitor!
     private var claudeUI: AccessibilityTreeReader? { monitor?.claudeUI }
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let connectDismissedKey = "connectPromptDismissed"
     private static let cloudPromptShownKey = "cloudPromptShown"
+    private static let welcomeShownKey = "welcomeShown"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugLog.start()
@@ -77,8 +79,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         spaceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.updateSpaceKey() }
         refresh()
 
-        if !isConnected, !UserDefaults.standard.bool(forKey: Self.connectDismissedKey) {
-            showConnect()
+        let defaults = UserDefaults.standard
+        if Welcome.shouldShow(welcomeShown: defaults.bool(forKey: Self.welcomeShownKey),
+                              connectDeclined: defaults.bool(forKey: Self.connectDismissedKey), connected: isConnected) {
+            showWelcome()
         } else if !(claudeUI?.isTrusted ?? true), !UserDefaults.standard.bool(forKey: Self.cloudPromptShownKey) {
             UserDefaults.standard.set(true, forKey: Self.cloudPromptShownKey)
             enableCloud()
@@ -423,14 +427,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeHookInstaller.isInstalled(try? Data(contentsOf: paths.claudeSettings))
     }
 
-    private func showConnect() {
+    private func showConnect(over parent: NSWindow? = nil, then: (() -> Void)? = nil) {
         let window = ConnectWindow(paths: paths) { [weak self] connected in
             if !connected { UserDefaults.standard.set(true, forKey: Self.connectDismissedKey) }
             self?.connectWindow = nil
             self?.refresh()
+            then?()
         }
         connectWindow = window
+        window.present(over: parent)
+    }
+
+    /// The first-launch Welcome window. Shown once; it also stands in for the one-time cloud threads prompt.
+    private func showWelcome() {
+        UserDefaults.standard.set(true, forKey: Self.welcomeShownKey)
+        UserDefaults.standard.set(true, forKey: Self.cloudPromptShownKey)
+        let window = WelcomeWindow(actions: .init(
+            facts: { [weak self] in self?.setupFacts ?? SetupFacts(claudeFound: false, connected: false, codexFound: false, cloudOn: false) },
+            connect: { [weak self] parent, done in self?.showConnect(over: parent, then: done) },
+            turnOnCloud: { [weak self] in self?.enableCloud() },
+            openAtLoginIsOn: { SMAppService.mainApp.status == .enabled },
+            setOpenAtLogin: { Self.toggleOpenAtLogin() },
+            finished: { [weak self] in self?.welcomeWindow = nil }
+        ))
+        welcomeWindow = window
         window.present()
+        DebugLog.write("welcome: shown")
+    }
+
+    private var setupFacts: SetupFacts {
+        let files = FileManager.default
+        return SetupFacts(
+            claudeFound: files.fileExists(atPath: paths.claudeDir.path) || files.fileExists(atPath: paths.claudeAppSupport.path),
+            connected: isConnected,
+            codexFound: files.fileExists(atPath: paths.codexDir.path),
+            cloudOn: claudeUI?.isTrusted ?? false)
     }
 
     private func disconnect() {

@@ -155,6 +155,16 @@ It builds the app, copies it to a temporary folder and runs the copy as `Context
 
 The script then puts the frames on a 4:3 backdrop in the site's corner orange and makes a looping 50 fps GIF (2 cs per frame, the shortest delay browsers honor) and an H.264 MP4 (`yuv420p`, CRF 20, `+faststart`) with its first frame as the poster. Pass another length in seconds as its argument. Your running copy of Context Window is left alone; the demo copy quits by itself, and is stopped by its PID if it hangs.
 
+## Checking the setup windows
+
+The Welcome and Connect windows can be drawn to a PNG without showing them or touching your settings:
+
+```bash
+.build/debug/ContextWindow --demo --demo-window welcome --out welcome.png --appearance dark
+```
+
+`--demo-window` takes `welcome` (Claude found, not connected), `welcome-codex` (only Codex found), `welcome-done` (everything on) or `connect` (a made-up `settings.json` in a temporary folder), and `--appearance` takes `light` or `dark`. Run it from the repo so the preview can use the logo for the app icon.
+
 ## Rendering the games' pictures
 
 The site's games catalog shows a short looping clip of each quick game and a still of each longer game, all in `site/public/games/`. Both scripts build the app, copy it to a temporary folder and run the copy as `ContextWindow --demo --demo-still <game> …`. That draws one game's board alone (no header, keys line or status list) at 2x, with no window and nothing captured from the screen. The quick games run from their usual fixed seeds on a fixed clock (1/60 s steps, or `--fps`), with Space tapped at `--taps` times and held over `--holds` spans, or pressed by the game's own autopilot with `--autopilot 1`; it prints "over" if the run ended. The same arguments always give the same pictures. Your running copy of Context Window is left alone; a copy that hangs is stopped by its PID.
