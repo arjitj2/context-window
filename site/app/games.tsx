@@ -1,5 +1,9 @@
-/* The games, as docs/behavior.md ("The games") in the app repo describes them. Each shows a still of
-   its board as the panel draws it (public/games/, made by scripts/render-game-stills.sh). */
+import { GameClip } from "./game-clip";
+
+/* The games, as docs/behavior.md ("The games") in the app repo describes them. Each shows its board as the
+   panel draws it (public/games/): the quick games a short looping clip of the game playing itself, with its
+   first frame as the poster (scripts/render-game-clips.sh), the longer games a still
+   (scripts/render-game-stills.sh). */
 
 type Game = { name: string; line: string; image: string; alt: string };
 
@@ -8,43 +12,43 @@ const quick: Game[] = [
     name: "Runner",
     line: "Jump the obstacles as they speed up. Hold Space for a longer, floatier hang.",
     image: "/games/runner.png",
-    alt: "Runner: the player mid-jump over an orange obstacle",
+    alt: "Runner: the player jumping the orange obstacles",
   },
   {
     name: "Stacker",
     line: "Drop sliding blocks onto a tower. Whatever hangs over gets trimmed off.",
     image: "/games/stacker.png",
-    alt: "Stacker: a tower of six blocks with the next one sliding in",
+    alt: "Stacker: blocks sliding in and dropping onto a growing tower",
   },
   {
     name: "Flap",
     line: "Flap through the gaps. The ground and the pipes end the run; the top just stops you.",
     image: "/games/flap.png",
-    alt: "Flap: the bird between two pipes",
+    alt: "Flap: the bird flapping through the gaps between pipes",
   },
   {
     name: "Cave",
     line: "Hold Space to rise, let go to sink, through a tunnel that slowly narrows.",
     image: "/games/cave.png",
-    alt: "Cave: the player in a winding tunnel",
+    alt: "Cave: the player rising and sinking through a winding tunnel",
   },
   {
     name: "Orbit",
     line: "A dot circles a ring and Space reverses it. Dodge the obstacles that appear on it.",
     image: "/games/orbit.png",
-    alt: "Orbit: the dot on its ring with three obstacles",
+    alt: "Orbit: the dot reversing around its ring to dodge obstacles",
   },
   {
     name: "Meter",
     line: "Stop the sweeping needle inside the zone. Each hit makes the zone narrower.",
     image: "/games/meter.png",
-    alt: "Meter: the needle at the edge of the zone",
+    alt: "Meter: the needle stopped inside the zone, then a new, narrower zone",
   },
   {
     name: "Flip",
     line: "Run along the floor or the ceiling. Space flips gravity to miss what's coming.",
     image: "/games/flip.png",
-    alt: "Flip: the player running on the ceiling, obstacles above and below",
+    alt: "Flip: the player flipping between floor and ceiling past obstacles",
   },
 ];
 
@@ -72,7 +76,7 @@ const longer: (Game & { detail: string })[] = [
   },
 ];
 
-/** A game's still: arcade boards are 576×252 at 2x, the board games 560×500. */
+/** A longer game's still: the board games are 560×500 at 2x. */
 function Shot({ game, width, height }: { game: Game; width: number; height: number }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -97,7 +101,7 @@ export function Games() {
         <ul className="game-grid game-grid-quick">
           {quick.map((g) => (
             <li key={g.name} className="game">
-              <Shot game={g} width={576} height={252} />
+              <GameClip clip={g.image.replace(/\.png$/, ".mp4")} poster={g.image} label={g.alt} />
               <h4>{g.name}</h4>
               <p>{g.line}</p>
             </li>

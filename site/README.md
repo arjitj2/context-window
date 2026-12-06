@@ -16,6 +16,9 @@ npm run build    # static site in out/
 - `app/page.tsx`: the landing page. `app/globals.css`: all styles.
 - The panel recording slot is the `figure[data-media-slot="panel-recording"]` in
   `app/page.tsx` (marked with a comment). It shows the app icon until a GIF or video replaces it.
+- `app/games.tsx`: the games catalog. `app/game-clip.tsx` plays a quick game's clip.
+  `public/games/`: the quick games' clips and posters (`scripts/render-game-clips.sh` in the
+  repo root) and the longer games' stills (`scripts/render-game-stills.sh`).
 - `public/logo-*.png`, `public/favicon.*`: copied from `../Resources/brand/` by
   `scripts/copy-brand.mjs` before `dev`, `build` and `generate:og`. Not committed here.
 - `public/og-image.png`: made by `npm run generate:og` (headless Chrome).
