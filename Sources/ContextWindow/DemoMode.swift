@@ -36,6 +36,13 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("ContextWindowDemo-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        if CommandLine.arguments.contains("--demo-still") {
+            let arguments = Dictionary(zip(CommandLine.arguments, CommandLine.arguments.dropFirst()), uniquingKeysWith: { first, _ in first })
+            print(GameStills.render(arguments: arguments, tempDir: tempDir) ?? "couldn't render the still")
+            fflush(stdout)
+            NSApp.terminate(nil)
+            return
+        }
         queue = Self.madeUpQueue(now: start)
         buildContent()
         if let dir = Self.argument("--demo-frames") {
@@ -97,17 +104,7 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The panel drawn at 2x into a PNG, with transparent corners outside its rounded shape.
-    private func renderPNG() -> Data? {
-        let size = content.bounds.size
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
-                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        rep.size = size
-        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
-            content.cacheDisplay(in: content.bounds, to: rep)
-        }
-        return rep.representation(using: .png, properties: [:])
-    }
+    private func renderPNG() -> Data? { DemoPanelView.png(of: content, rect: content.bounds) }
 
     // MARK: Live
 
@@ -185,9 +182,22 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
 
 /// The demo panel's background: the HUD's dark rounded shape, solid, drawn by the view itself so it also
 /// shows up when the panel is rendered into a bitmap.
-private final class DemoPanelView: NSView {
+final class DemoPanelView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor(white: 0.14, alpha: 1).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).fill()
+    }
+
+    /// `rect` of `view` drawn at 2x into a PNG, in the panel's dark appearance.
+    static func png(of view: NSView, rect: NSRect) -> Data? {
+        let rect = rect.integral
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(rect.width * 2), pixelsHigh: Int(rect.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = rect.size
+        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+            view.cacheDisplay(in: rect, to: rep)
+        }
+        return rep.representation(using: .png, properties: [:])
     }
 }

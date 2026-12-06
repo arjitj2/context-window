@@ -124,3 +124,13 @@ scripts/record-demo.sh
 It builds the app, copies it to a temporary folder and runs the copy as `ContextWindow --demo --demo-frames <folder> --fps 50 --seconds 10`. Demo mode shows the panel in game mode with made-up threads ("Refactor auth middleware" working and waited on, "Write migration for invoices" done, "Fix flaky checkout test" needing you), plays Runner by itself (`RunnerAutopilot`) and, 7 seconds in, marks the waited-on thread done. It keeps its files in a temporary folder and installs no hooks, reads no Claude or Codex logs or windows, registers no hotkey, shows no menu bar item and never checks for updates. With `--demo-frames` it shows no window: it steps the demo exactly 1/fps per frame on a simulated clock, draws the panel itself at 2x into numbered PNGs and quits, so the frames are perfectly even and nothing is captured from the screen (no Screen Recording permission needed). `--demo` alone shows the panel in its corner, playing in real time. Neither is in any menu.
 
 The script then puts the frames on a 4:3 backdrop in the site's corner orange and makes a looping 50 fps GIF (2 cs per frame, the shortest delay browsers honor) and an H.264 MP4 (`yuv420p`, CRF 20, `+faststart`) with its first frame as the poster. Pass another length in seconds as its argument. Your running copy of Context Window is left alone; the demo copy quits by itself, and is stopped by its PID if it hangs.
+
+## Rendering the games' pictures
+
+The pictures in the site's games catalog, `site/public/games/<game>.png`, come from:
+
+```bash
+scripts/render-game-stills.sh
+```
+
+It builds the app, copies it to a temporary folder and runs the copy once per game as `ContextWindow --demo --demo-still <game> --at <seconds> --out <file>`. That draws one game's board alone (no header, keys line or status list) at 2x, with no window and nothing captured from the screen. The arcade games run from their usual fixed seeds on a fixed 1/60 s clock, with Space tapped at `--taps` times and held over `--holds` spans (Runner can play itself with `--autopilot 1`); the script lists the moment and inputs for each. The board games are set up from fixed seeds: Sudoku part filled with pencil marks, Minesweeper opened from its start with two flags, Chess with the piece to move picked up. The same arguments always give the same picture. The board games' pictures share one 560×500 frame, and every picture is reduced to a 64-color palette with `ffmpeg`. Your running copy of Context Window is left alone; a copy that hangs is stopped by its PID.
