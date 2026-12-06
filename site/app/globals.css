@@ -639,12 +639,13 @@ h2 em {
   color: var(--ink);
 }
 
-.game-art {
+.game-shot {
   display: block;
   width: 100%;
-  max-width: 150px;
   height: auto;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
+  border-radius: 10px;
+  background: #202020;
 }
 
 .game h4 {

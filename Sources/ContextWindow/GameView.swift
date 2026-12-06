@@ -189,6 +189,32 @@ final class GameView: NSView {
         (window as? GamePanel)?.drag(with: event)
     }
 
+    /// Demo stills: brings up the game with this title (as Tab would), without touching the rest of the rotation.
+    func show(_ title: String) -> Bool {
+        guard let index = titles.firstIndex(of: title) else { return false }
+        rotation = GameRotation(count: titles.count, current: index)
+        onGameChanged?()
+        needsDisplay = true
+        return true
+    }
+
+    /// Demo stills: whether the current arcade game's run has ended.
+    var currentIsOver: Bool { board == nil && games[current].isOver }
+
+    /// Demo stills: where the current game is drawn. For an arcade game, its rounded box.
+    var gameDrawingRect: NSRect {
+        let area = gameRect
+        guard board == nil else { return area }
+        let scale = min(area.width / GameWorld.width, area.height / GameWorld.height)
+        return NSRect(x: area.midX - GameWorld.width * scale / 2, y: area.minY,
+                      width: GameWorld.width * scale, height: GameWorld.height * scale)
+    }
+
+    /// Lets go of Space in the current arcade game, as keyUp does.
+    func releaseCurrentGame() {
+        if current < games.count, !rotation.isPaused(current) { games[current].release() }
+    }
+
     /// Acts in the current game, as if Space were pressed inside the panel.
     func pressCurrentGame() {
         press()
@@ -293,7 +319,7 @@ final class GameView: NSView {
     private func drawBoard(_ board: PanelBoard) {
         let area = gameRect
         board.drawHeader(left: NSPoint(x: 14, y: bounds.height - 24), rightX: bounds.width - Self.headerRightInset)
-        let isKey = window?.isKeyWindow == true
+        let isKey = isPlaying
         if isKey {
             board.draw(in: area, isKey: true)
         } else {
