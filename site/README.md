@@ -21,7 +21,8 @@ npm run build    # static site in out/
   repo root) and the longer games' stills (`scripts/render-game-stills.sh`).
 - `public/logo-*.png`, `public/favicon.*`: copied from `../Resources/brand/` by
   `scripts/copy-brand.mjs` before `dev`, `build` and `generate:og`. Not committed here.
-- `public/og-image.png`: made by `npm run generate:og` (headless Chrome).
+- `public/og.png`: the link preview, made by `npm run generate:og` (headless Chrome, and ffmpeg
+  for the panel frame from `public/demo.mp4`).
 - `public/appcast.xml`: the Sparkle update feed, served with `Cache-Control: no-cache`.
   `scripts/release.sh` in the repo root adds an item to it for each release.
 
