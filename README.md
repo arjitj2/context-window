@@ -6,7 +6,7 @@
 
 <p align="center">A free macOS menu bar app that gives you a tiny keyboard game while your coding agent works, and one key back when it's done.</p>
 
-Do you find yourself scrolling X, Reddit, Hacker News or Instagram while your agent works, and lose track of time? Context Window keeps you in context while your agent does its work.
+Your agent takes two minutes. Your scroll through X takes twenty. Context Window keeps you in context while your agent does its work.
 
 <p align="center"><img src="docs/media/demo.gif" alt="The Context Window panel: Runner playing above a list of agent threads, one of which finishes" width="480"></p>
 
