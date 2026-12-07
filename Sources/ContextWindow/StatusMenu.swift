@@ -164,10 +164,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private static func title(_ paused: Pause.Description) -> String {
         switch paused {
         case .untilResumed: "Paused"
-        case .untilTomorrow: "Paused until tomorrow"
-        case .untilTime(let end): "Paused until " + DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short)
+        case .untilTomorrow(let end): "Paused until " + time(end) + " tomorrow"
+        case .untilTime(let end): "Paused until " + time(end)
         case .untilDate(let end): "Paused until " + DateFormatter.localizedString(from: end, dateStyle: .medium, timeStyle: .short)
         }
+    }
+
+    private static func time(_ date: Date) -> String {
+        DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
     }
 
     private static var versionLine: String {

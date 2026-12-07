@@ -38,22 +38,34 @@ private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
     #expect(pause.description(at: at(7, 14, 45), calendar: calendar) == .untilTime(at(7, 15, 45)))
 }
 
-@Test func anHourPastMidnightIsShownWithItsDate() {
+@Test func anHourPastMidnightIsShownAsTomorrow() {
     let pause = Pause.starting(.oneHour, at: at(7, 23, 30), calendar: calendar)
-    #expect(pause.description(at: at(7, 23, 30), calendar: calendar) == .untilDate(at(8, 0, 30)))
+    #expect(pause.description(at: at(7, 23, 30), calendar: calendar) == .untilTomorrow(at(8, 0, 30)))
 }
 
-@Test func pauseUntilTomorrowEndsAtTheStartOfTheNextDay() {
+@Test func pauseUntilTomorrowEndsAt8InTheMorning() {
     let pause = Pause.starting(.untilTomorrow, at: at(7, 16, 20), calendar: calendar)
-    #expect(pause.until == at(8, 0))
-    #expect(pause.isActive(at: at(7, 23, 59)))
-    #expect(!pause.isActive(at: at(8, 0)))
-    #expect(pause.description(at: at(7, 16, 20), calendar: calendar) == .untilTomorrow)
+    #expect(pause.until == at(8, 8))
+    #expect(pause.isActive(at: at(8, 7, 59)))
+    #expect(!pause.isActive(at: at(8, 8)))
+    #expect(pause.description(at: at(7, 16, 20), calendar: calendar) == .untilTomorrow(at(8, 8)))
 }
 
-@Test func pauseUntilTomorrowAfterMidnightRunsToTheNextMidnight() {
+@Test func pauseUntilTomorrowEarlyInTheMorningRunsToTheNextDay() {
+    // At 7 AM, "tomorrow" is the next day, not an hour from now.
+    #expect(Pause.starting(.untilTomorrow, at: at(8, 7), calendar: calendar).until == at(9, 8))
+}
+
+@Test func pauseUntilTomorrowInTheSmallHoursEndsThisMorning() {
+    // At 1 AM you're still in last night: the morning after is a few hours away.
     let pause = Pause.starting(.untilTomorrow, at: at(8, 1, 15), calendar: calendar)
-    #expect(pause.until == at(9, 0))
+    #expect(pause.until == at(8, 8))
+    #expect(pause.description(at: at(8, 1, 15), calendar: calendar) == .untilTime(at(8, 8)))
+}
+
+@Test func aPauseDaysAwayIsShownWithItsDate() {
+    let pause = Pause(until: at(10, 9))
+    #expect(pause.description(at: at(7, 12), calendar: calendar) == .untilDate(at(10, 9)))
 }
 
 @Test func storedPauseRoundTrips() {
