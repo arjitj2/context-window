@@ -1,7 +1,7 @@
 import AppKit
 import ContextWindowCore
 
-/// `ContextWindow --demo --demo-window connect|welcome|welcome-codex|welcome-done --out <file.png> [--appearance light|dark]`: draws one of the
+/// `ContextWindow --demo --demo-window connect|welcome|welcome-codex|welcome-done|shortcut|shortcut-recording --out <file.png> [--appearance light|dark]`: draws one of the
 /// setup windows into a PNG at 2x, without showing it, so its layout can be checked. Its files (a made-up
 /// `~/.claude/settings.json`) live in a temporary folder; nothing of the user's is read or written.
 enum DemoWindows {
@@ -31,6 +31,10 @@ enum DemoWindows {
             }
             window = WelcomeWindow(actions: .init(facts: { facts }, connect: { _, _ in }, turnOnCloud: {},
                                                   openAtLoginIsOn: { false }, setOpenAtLogin: {}, finished: {})).window
+        case "shortcut", "shortcut-recording":
+            let controller = ShortcutWindow(actions: .init(current: { .standard }, save: { _ in true }, recording: { _ in }, finished: {}))
+            if name == "shortcut-recording" { controller.startRecordingForDemo() }
+            window = controller.window
         default: return "unknown window \(name)"
         }
         guard let window, let view = window.contentView else { return nil }

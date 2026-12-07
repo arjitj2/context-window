@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenu!
     private let updater = Updater()
     private var connectWindow: ConnectWindow?
+    private var shortcutWindow: ShortcutWindow?
     private var welcomeWindow: WelcomeWindow?
     private let focus = FocusHandoff()
     private var monitor: AgentMonitor!
@@ -60,6 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setCorner: { [weak self] corner in self?.setCorner(corner) },
             glance: { [weak self] in self?.config.glance ?? .always },
             setGlance: { [weak self] setting in self?.setGlance(setting) },
+            shortcutLabel: { [weak self] in self.map { Shortcut(config: $0.config).label } ?? Shortcut.standard.label },
+            editShortcut: { [weak self] in self?.showShortcut() },
             openAtLogin: { Self.openAtLoginState },
             toggleOpenAtLogin: { Self.toggleOpenAtLogin() },
             isConnected: { [weak self] in self?.isConnected ?? false },
@@ -81,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             probeCodex: { [weak self] in self?.probe(.codex) }
         ))
         refreshHookBinary()
-        hotKey = HotKey(keyCode: config.hotKeyCode, modifiers: config.hotKeyModifiers) { [weak self] in self?.hotKeyPressed() }
+        registerHotKey()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         // Space arming is re-checked often so a keystroke disarms it before a following space can be eaten.
         spaceTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.updateSpaceKey() }
@@ -121,7 +124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.focus.takeFocus(panel: self.panel, responder: self.gameView)
         }
         gameView.memory = GameMemory(file: paths.gamesFile)
-        gameView.hintText = config.spaceToPlay ? "Space to play" : Self.hotKeyLabel(config.hotKeyModifiers) + "Space to play"
         gameView.onReturn = { [weak self] in self?.returnPressed() }
         gameView.onEscape = { [weak self] in self?.dismiss() }
         gameView.onMoveSelection = { [weak self] delta in self?.moveSelection(delta) }
@@ -538,6 +540,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Writes `corner` to config.json (keeping its other keys) and uses it the next time the panel appears.
+    // MARK: Shortcut
+
+    /// (Re)registers the global shortcut from the config and updates the hints that name it.
+    @discardableResult
+    private func registerHotKey() -> Bool {
+        hotKey = nil  // let the old key go before taking the new one
+        let shortcut = Shortcut(config: config)
+        hotKey = HotKey(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers) { [weak self] in self?.hotKeyPressed() }
+        gameView.hintText = config.spaceToPlay ? "Space to play" : shortcut.label + " to play"
+        strip.shortcutLabel = shortcut.label
+        if hotKey?.isRegistered != true { DebugLog.write("shortcut \(shortcut.label) not registered") }
+        return hotKey?.isRegistered == true
+    }
+
+    private func showShortcut() {
+        if shortcutWindow == nil {
+            shortcutWindow = ShortcutWindow(actions: .init(
+                current: { [weak self] in self.map { Shortcut(config: $0.config) } ?? .standard },
+                save: { [weak self] shortcut in self?.setShortcut(shortcut) ?? false },
+                recording: { [weak self] on in
+                    guard let self else { return }
+                    if on { hotKey = nil } else if hotKey == nil { registerHotKey() }
+                },
+                finished: { [weak self] in self?.shortcutWindow = nil }
+            ))
+        }
+        shortcutWindow?.present()
+    }
+
+    /// Registers the new shortcut and saves it; if macOS refuses it, the old one stays.
+    private func setShortcut(_ shortcut: Shortcut) -> Bool {
+        let old = Shortcut(config: config)
+        config.hotKeyCode = shortcut.keyCode
+        config.hotKeyModifiers = shortcut.modifiers
+        guard registerHotKey() else {
+            config.hotKeyCode = old.keyCode
+            config.hotKeyModifiers = old.modifiers
+            registerHotKey()
+            return false
+        }
+        do {
+            var data = try Config.setting(.hotKeyCode, to: shortcut.keyCode, in: try? Data(contentsOf: paths.configFile))
+            data = try Config.setting(.hotKeyModifiers, to: shortcut.modifiers, in: data)
+            try FileManager.default.createDirectory(at: paths.supportDir, withIntermediateDirectories: true)
+            try data.write(to: paths.configFile, options: .atomic)
+            DebugLog.write("settings: shortcut \(shortcut.label)")
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+        return true
+    }
+
     private func setGlance(_ setting: GlanceSetting) {
         do {
             let data = try Config.setting(.glance, to: setting.rawValue, in: try? Data(contentsOf: paths.configFile))
@@ -622,11 +676,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(url)
     }
 
-    // MARK: Helpers
-
-    static func hotKeyLabel(_ modifiers: [String]) -> String {
-        let symbols = ["control": "⌃", "option": "⌥", "shift": "⇧", "command": "⌘"]
-        return ["control", "option", "shift", "command"].filter { modifiers.map { $0.lowercased() }.contains($0) }
-            .compactMap { symbols[$0] }.joined()
-    }
 }

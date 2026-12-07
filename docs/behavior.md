@@ -39,7 +39,7 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 - **Nothing is working** and you're not playing. It lingers for 45 seconds, then slides away.
 - **You press Enter** to go back to a conversation.
 
-**⌃⌥Space** shows the game any time, whatever's running.
+**⌃⌥Space** shows the game any time, whatever's running. It's the default global shortcut; **Settings ▸ Keyboard shortcut…** changes it, and wherever this page says ⌃⌥Space it means your shortcut.
 
 ## Glance mode
 
@@ -351,6 +351,7 @@ Context Window updates itself with [Sparkle](https://sparkle-project.org).
 The menu bar icon's **Settings** submenu holds, re-read each time the menu opens:
 
 - **Corner** ▸ Top left, Top right, Bottom left or Bottom right, with a checkmark on the current one. It's saved to `config.json` and used the next time the panel appears.
+- **Keyboard shortcut: ⌃⌥Space…** (showing your current one) opens a small window. Click the box and press a new shortcut: it needs ⌃, ⌥ or ⌘, and Esc cancels. It takes effect at once and is saved to `config.json`. **Reset to ⌃⌥Space** puts the default back. If macOS won't register it because another app already has it, the old shortcut stays and the window says so. The panel's keys line and "… to play" hint show your shortcut.
 - **Glance in other apps** ▸ Always, Only when something's ready, or Off, with a checkmark on the current one (see [Glance mode](#glance-mode)). Saved to `config.json`; it applies at once.
 - **Open at login**, checked while Context Window is a login item. Choosing it registers or unregisters the login item. When macOS needs your approval first, the item reads "Open at login (needs approval in Login Items)", and choosing it opens Login Items in System Settings.
 - **Connect to Claude Code…**, or **Disconnect from Claude Code** while connected.
@@ -364,7 +365,7 @@ Menu bar icon → Settings ▸ Edit config file… opens `config.json`:
 | Key | Default | |
 |---|---|---|
 | `popupDelaySeconds` | `4` | how far into a turn the game may appear |
-| `hotKeyCode` / `hotKeyModifiers` | Space / ⌃⌥ | the global hotkey |
+| `hotKeyCode` / `hotKeyModifiers` | Space / ⌃⌥ | the global shortcut (easier to set from Settings ▸ Keyboard shortcut…) |
 | `corner` | `bottomRight` | where the game sits: `topLeft`, `topRight`, `bottomLeft` or `bottomRight` (anything else reads as `bottomRight`) |
 | `spaceToPlay` | `true` | whether Space goes to the game while it's showing (game mode only) |
 | `glance` | `always` | when glance mode may show: `always`, `whenReady` or `off` (anything else reads as `always`) |
