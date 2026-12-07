@@ -114,7 +114,7 @@ A ready conversation leaves the list when you open it from Context Window (Enter
 The menu bar icon is a small window outline with its bottom-right corner filled in: the panel in its screen corner. It follows the menu bar's light or dark appearance. When conversations are ready, their count appears beside it; with none ready it's the icon alone. Its menu:
 
 - the count of working and ready conversations
-- **Pause** / **Resume**: while paused, the game doesn't appear on its own
+- **Pause**, **Pause for 1 hour**, **Pause until tomorrow** (until midnight): while paused, neither the game nor the glance list appears on its own (**Show a game now** and ⌃⌥Space still work), and the menu bar icon is dimmed. The menu then shows how long the pause lasts ("Paused until 3:45 PM", "Paused until tomorrow" or just "Paused") and **Resume**. A pause is kept if you quit and reopen Context Window, and one with an end lifts itself when that time comes.
 - **Show a game now**
 - **Settings** ▸ (see [Settings](#settings))
 - **Report a problem…**: opens a new GitHub issue in your browser, filled in with the Context Window and macOS versions. Nothing from your Mac is attached; the issue says where `debug.log` is if you choose to add from it.

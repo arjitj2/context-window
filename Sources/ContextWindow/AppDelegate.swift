@@ -25,7 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var claudeUI: AccessibilityTreeReader? { monitor?.claudeUI }
     private var probes: [Agent: AXProbe] = [:]
     private lazy var policy = PopupPolicy(popupDelay: config.popupDelaySeconds)
-    private var paused = false
+    /// Pause from the menu bar menu; kept across launches, so a pause until tomorrow outlasts a restart.
+    private var pause = Pause(storedValue: UserDefaults.standard.object(forKey: AppDelegate.pauseKey) as? Double) {
+        didSet { UserDefaults.standard.set(pause.storedValue, forKey: Self.pauseKey) }
+    }
+    private var paused: Bool { pause.isActive(at: Date()) }
     private var tickTimer: Timer?
     private var spaceTimer: Timer?
     private var shownAt = Date.distantPast
@@ -39,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let connectDismissedKey = "connectPromptDismissed"
     private static let cloudPromptShownKey = "cloudPromptShown"
     private static let welcomeShownKey = "welcomeShown"
+    private static let pauseKey = "pausedUntil"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugLog.start()
@@ -48,7 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.start()
 
         statusMenu = StatusMenu(actions: .init(
-            togglePause: { [weak self] in self?.paused.toggle(); self?.refresh() },
+            pause: { [weak self] length in self?.startPause(length) },
+            resume: { [weak self] in self?.endPause("resumed") },
             showGame: { [weak self] in self?.showAndFocus() },
             corner: { [weak self] in self?.config.corner ?? .bottomRight },
             setCorner: { [weak self] corner in self?.setCorner(corner) },
@@ -192,7 +198,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chess?.save(now: Date())
     }
 
+    private func startPause(_ length: Pause.Length) {
+        pause = .starting(length, at: Date())
+        DebugLog.write("paused (\(length))")
+        refresh()
+    }
+
+    private func endPause(_ why: String) {
+        pause.resume()
+        DebugLog.write("pause over (\(why))")
+        refresh()
+    }
+
     private func tick() {
+        if pause.hasEnded(at: Date()) { endPause("time's up") }
         let queue = monitor.queue
         let reported = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let frontmost = FrontApp.resolve(reported: reported, own: Bundle.main.bundleIdentifier, topWindowOwner: Self.topWindowOwner)
@@ -356,7 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let queue = monitor.queue
         strip.queue = queue
         fitListHeight()
-        statusMenu.update(queue: queue, paused: paused)
+        statusMenu.update(queue: queue, pause: pause)
     }
 
     // MARK: Keys
