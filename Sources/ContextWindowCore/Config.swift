@@ -10,9 +10,11 @@ public struct Config: Codable, Equatable, Sendable {
     public var corner: Corner = .bottomRight
     /// Bare Space grabs the game while it's showing and the keyboard is idle.
     public var spaceToPlay: Bool = true
+    /// always | whenReady | off (anything else reads as always).
+    public var glance: GlanceSetting = .always
 
     public enum CodingKeys: String, CodingKey {
-        case popupDelaySeconds, hotKeyCode, hotKeyModifiers, corner, spaceToPlay
+        case popupDelaySeconds, hotKeyCode, hotKeyModifiers, corner, spaceToPlay, glance
     }
 
     public init() {}
@@ -25,6 +27,7 @@ public struct Config: Codable, Equatable, Sendable {
         hotKeyModifiers = try c.decodeIfPresent([String].self, forKey: .hotKeyModifiers) ?? d.hotKeyModifiers
         corner = (try? c.decodeIfPresent(Corner.self, forKey: .corner)) ?? d.corner
         spaceToPlay = try c.decodeIfPresent(Bool.self, forKey: .spaceToPlay) ?? d.spaceToPlay
+        glance = (try? c.decodeIfPresent(GlanceSetting.self, forKey: .glance)) ?? d.glance
     }
 
     /// config.json with one key set to `value`, keeping every other key (including ones this version

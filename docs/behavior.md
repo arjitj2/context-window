@@ -45,6 +45,14 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 
 **It appears** about 4 seconds after you switch to any app other than Claude or Codex, when at least one thread is working, done, or needs you, and you're not typing. With nothing working or ready, nothing shows.
 
+**Settings ▸ Glance in other apps** sets when it may appear:
+
+- **Always** (the default): as above.
+- **Only when something's ready**: not while threads are only working. It appears once a thread is done or needs you, at once if you've been in the other app at least 4 seconds, and still not while you're typing.
+- **Off**: never on its own.
+
+Whatever the setting, ⌃⌥Space shows it, and it stays until you dismiss it or go back to Claude or Codex.
+
 **It shows** the status list (below), plus a line on top whenever something is ready for you:
 
 > **Waiting on you for 3:20** · 2 ready
@@ -343,6 +351,7 @@ Context Window updates itself with [Sparkle](https://sparkle-project.org).
 The menu bar icon's **Settings** submenu holds, re-read each time the menu opens:
 
 - **Corner** ▸ Top left, Top right, Bottom left or Bottom right, with a checkmark on the current one. It's saved to `config.json` and used the next time the panel appears.
+- **Glance in other apps** ▸ Always, Only when something's ready, or Off, with a checkmark on the current one (see [Glance mode](#glance-mode)). Saved to `config.json`; it applies at once.
 - **Open at login**, checked while Context Window is a login item. Choosing it registers or unregisters the login item. When macOS needs your approval first, the item reads "Open at login (needs approval in Login Items)", and choosing it opens Login Items in System Settings.
 - **Connect to Claude Code…**, or **Disconnect from Claude Code** while connected.
 - **Turn on cloud threads…**, or a checked, greyed-out **Cloud threads** once Accessibility is granted.
@@ -358,5 +367,6 @@ Menu bar icon → Settings ▸ Edit config file… opens `config.json`:
 | `hotKeyCode` / `hotKeyModifiers` | Space / ⌃⌥ | the global hotkey |
 | `corner` | `bottomRight` | where the game sits: `topLeft`, `topRight`, `bottomLeft` or `bottomRight` (anything else reads as `bottomRight`) |
 | `spaceToPlay` | `true` | whether Space goes to the game while it's showing (game mode only) |
+| `glance` | `always` | when glance mode may show: `always`, `whenReady` or `off` (anything else reads as `always`) |
 
 Restart Context Window after editing the file by hand.

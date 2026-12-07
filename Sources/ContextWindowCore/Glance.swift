@@ -9,6 +9,26 @@ public enum PanelMode: Equatable, Sendable {
     }
 }
 
+/// When glance mode may show: always (while anything is working or ready), only once something is ready for
+/// you, or never. Stored in config.json as its raw value; an unknown string reads as always.
+public enum GlanceSetting: String, CaseIterable, Codable, Sendable {
+    case always, whenReady, off
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = GlanceSetting(rawValue: raw) ?? .always
+    }
+
+    /// The menu's label.
+    public var title: String {
+        switch self {
+        case .always: "Always"
+        case .whenReady: "Only when something's ready"
+        case .off: "Off"
+        }
+    }
+}
+
 extension ConversationQueue {
     /// How long your agents have been waiting on you: since the oldest conversation that's ready for you
     /// (done or needs you) became ready, or since you last answered an agent, whichever is later.
@@ -26,7 +46,8 @@ extension ConversationQueue {
 /// When the glance panel (the thread list, no game) is up, outside the agent apps.
 /// It appears about 4 seconds after you leave your agents, while any thread is working or ready, and not
 /// while you're typing. Typing there (or Esc) dismisses it until a thread newly becomes ready, or until
-/// you go back to your agents.
+/// you go back to your agents. The glance setting can hold it back until something is ready, or turn it off;
+/// ⌃⌥Space shows it whatever the setting.
 public struct GlancePolicy: Sendable {
     public static let settle: TimeInterval = 4
     public private(set) var isVisible = false
@@ -34,14 +55,18 @@ public struct GlancePolicy: Sendable {
     private var outsideSince: Date?
     /// Ready threads at the moment of dismissal; nil when not dismissed.
     private var dismissedWith: Set<ConversationID>?
+    /// Shown with ⌃⌥Space: the setting doesn't apply until it's dismissed or you go back to your agents.
+    private var shownNow = false
 
     public init() {}
 
     @discardableResult
-    public mutating func update(now: Date, queue: ConversationQueue, inAgentApp: Bool, secondsSinceLastKey: TimeInterval) -> Bool {
+    public mutating func update(now: Date, queue: ConversationQueue, inAgentApp: Bool, secondsSinceLastKey: TimeInterval,
+                                setting: GlanceSetting = .always) -> Bool {
         if inAgentApp {
             outsideSince = nil
             dismissedWith = nil
+            shownNow = false
             isVisible = false
             return false
         }
@@ -57,6 +82,15 @@ public struct GlancePolicy: Sendable {
             isVisible = false
             return false
         }
+        if !shownNow {
+            switch setting {
+            case .always: break
+            case .whenReady where !queue.readyIDs.isEmpty: break
+            case .whenReady, .off:
+                isVisible = false
+                return false
+            }
+        }
         if isVisible { return true }
         if let since = outsideSince, now.timeIntervalSince(since) >= Self.settle, secondsSinceLastKey >= PopupPolicy.typingIdle {
             isVisible = true
@@ -67,11 +101,13 @@ public struct GlancePolicy: Sendable {
     /// ⌃⌥Space: show it now, even if it was dismissed.
     public mutating func showNow() {
         dismissedWith = nil
+        shownNow = true
         isVisible = true
     }
 
     public mutating func dismiss(queue: ConversationQueue) {
         dismissedWith = queue.readyIDs
+        shownNow = false
         isVisible = false
     }
 }

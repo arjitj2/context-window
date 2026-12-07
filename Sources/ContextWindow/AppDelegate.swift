@@ -58,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showGame: { [weak self] in self?.showAndFocus() },
             corner: { [weak self] in self?.config.corner ?? .bottomRight },
             setCorner: { [weak self] corner in self?.setCorner(corner) },
+            glance: { [weak self] in self?.config.glance ?? .always },
+            setGlance: { [weak self] setting in self?.setGlance(setting) },
             openAtLogin: { Self.openAtLoginState },
             toggleOpenAtLogin: { Self.toggleOpenAtLogin() },
             isConnected: { [weak self] in self?.isConnected ?? false },
@@ -258,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gameVisible = policy.update(now: Date(), queue: monitor.queue, isPlaying: focus.isPlaying, paused: paused,
                                         secondsSinceLastKey: idle, eligible: onThread, onThread: onThread)
         let glanceVisible = glance.update(now: Date(), queue: monitor.queue, inAgentApp: mode == .game,
-                                          secondsSinceLastKey: paused ? 0 : idle)
+                                          secondsSinceLastKey: paused ? 0 : idle, setting: config.glance)
         let visible = mode == .game ? gameVisible : glanceVisible
         if hidden, mode == .game { logHoldReasons(frontmost: frontmost, claudeFocus: claudeFocus, staying: onThread, idle: idle) }
         if visible, hidden {
@@ -536,6 +538,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Writes `corner` to config.json (keeping its other keys) and uses it the next time the panel appears.
+    private func setGlance(_ setting: GlanceSetting) {
+        do {
+            let data = try Config.setting(.glance, to: setting.rawValue, in: try? Data(contentsOf: paths.configFile))
+            try FileManager.default.createDirectory(at: paths.supportDir, withIntermediateDirectories: true)
+            try data.write(to: paths.configFile, options: .atomic)
+            config.glance = setting
+            DebugLog.write("settings: glance \(setting.rawValue)")
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
     private func setCorner(_ corner: Corner) {
         do {
             let data = try Config.setting(.corner, to: corner.rawValue, in: try? Data(contentsOf: paths.configFile))
