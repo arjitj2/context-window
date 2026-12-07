@@ -34,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tickTimer: Timer?
     private var spaceTimer: Timer?
     private var shownAt = Date.distantPast
+    private var spaceHeldForDraft = false
+    private var draftCheckedAt: Date?
+    private var lastDraft = false
     private var lastHoldSummary = ""
     /// The busy thread the user was last on: pinned first in the list, and Enter's pick once it's done.
     private var waitingOn: ConversationID?
@@ -347,9 +350,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.slideOut()
         }
         // Bare Space only in game mode: in other apps Space scrolls the page.
-        let arm = displayedMode == .game && SpaceArming.shouldArm(enabled: config.spaceToPlay, panelVisible: panel.isVisible, playing: focus.isPlaying,
-                                        secondsSinceLastKey: idle, secondsSinceShown: Date().timeIntervalSince(shownAt))
+        let sinceShown = Date().timeIntervalSince(shownAt)
+        var arm = displayedMode == .game && SpaceArming.shouldArm(enabled: config.spaceToPlay, panelVisible: panel.isVisible, playing: focus.isPlaying,
+                                                                  secondsSinceLastKey: idle, secondsSinceShown: sinceShown)
+        // A half-written message means you paused mid-sentence: the next Space is yours, not the game's.
+        let draft = arm && composingDraft()
+        if draft { arm = false }
+        if draft != spaceHeldForDraft {
+            spaceHeldForDraft = draft
+            if draft { DebugLog.write("space: held, the message box has a draft") }
+        }
         if arm, armedKeys.isEmpty {
+            DebugLog.write(String(format: "space: armed (idle %.1fs, shown %.1fs)", idle, sinceShown))
             armedKeys = [
                 HotKey(keyCode: 49, modifiers: []) { [weak self] in self?.grabGame { $0.pressCurrentGame() } },   // Space: play
             ]
@@ -358,10 +370,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Whether the frontmost agent app's focused text box has words in it. Read at most every 0.25 s, and only
+    /// while Space would otherwise arm. Unreadable (no permission, no focused box) counts as no draft.
+    private func composingDraft() -> Bool {
+        if let checked = draftCheckedAt, Date().timeIntervalSince(checked) < 0.25 { return lastDraft }
+        draftCheckedAt = Date()
+        lastDraft = false
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        let element = focused as! AXUIElement
+        var role: CFTypeRef?
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value)
+        lastDraft = SpaceArming.isDraft(role: role as? String, value: value as? String)
+        return lastDraft
+    }
+
     /// A bare armed key was pressed: take the keyboard into the game and do that key's action.
     private func grabGame(_ action: (GameView) -> Void) {
         // Give the keys back right away (deferred: don't free a HotKey inside its own Carbon callback).
         DispatchQueue.main.async { [weak self] in self?.armedKeys = [] }
+        DebugLog.write("space: took the keyboard into the game")
         focus.takeFocus(panel: panel, responder: gameView)
         action(gameView)
     }
