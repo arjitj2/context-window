@@ -1,11 +1,12 @@
 import AppKit
 import ContextWindowCore
 
-/// Menu bar item: a count of ready conversations, plus Pause, Show a game, a Settings submenu, Report a problem,
-/// Quit. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
+/// Menu bar item: a count of ready conversations, plus the pause items, Show a game, a Settings submenu, Report a
+/// problem, Quit. The icon dims while paused. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
 final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
-        var togglePause: () -> Void
+        var pause: (Pause.Length) -> Void
+        var resume: () -> Void
         var showGame: () -> Void
         var corner: () -> Corner
         var setCorner: (Corner) -> Void
@@ -31,7 +32,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let actions: Actions
     private var queue = ConversationQueue()
-    private var paused = false
+    private var pause = Pause()
 
     init(actions: Actions) {
         self.actions = actions
@@ -46,9 +47,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         render()
     }
 
-    func update(queue: ConversationQueue, paused: Bool) {
+    func update(queue: ConversationQueue, pause: Pause) {
         self.queue = queue
-        self.paused = paused
+        self.pause = pause
         render()
     }
 
@@ -62,7 +63,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let count = ready > 0 ? "\(ready)" : ""
         item.button?.title = Self.icon == nil ? (count.isEmpty ? "◧" : "◧ \(count)") : count
         item.button?.imagePosition = count.isEmpty ? .imageOnly : .imageLeading
-        item.button?.toolTip = "Context Window"
+        let paused = pause.isActive(at: Date())
+        item.button?.appearsDisabled = paused
+        item.button?.toolTip = paused ? "Context Window (paused)" : "Context Window"
     }
 
     /// The window-with-a-filled-corner mark, 18 pt, as a template image so macOS tints it for light and
@@ -82,7 +85,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        menu.addItem(entry(paused ? "Resume" : "Pause", #selector(togglePause)))
+        if let paused = pause.description(at: Date()) {
+            let line = NSMenuItem(title: Self.title(paused), action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            menu.addItem(line)
+            menu.addItem(entry("Resume", #selector(resume)))
+        } else {
+            for (title, length) in [("Pause", Pause.Length.untilResumed), ("Pause for 1 hour", .oneHour),
+                                    ("Pause until tomorrow", .untilTomorrow)] {
+                let item = entry(title, #selector(startPause(_:)))
+                item.representedObject = Self.lengths.firstIndex(of: length)
+                menu.addItem(item)
+            }
+        }
         menu.addItem(entry("Show a game now", #selector(showGame)))
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
@@ -144,6 +159,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return menu
     }
 
+    private static let lengths: [Pause.Length] = [.untilResumed, .oneHour, .untilTomorrow]
+
+    private static func title(_ paused: Pause.Description) -> String {
+        switch paused {
+        case .untilResumed: "Paused"
+        case .untilTomorrow: "Paused until tomorrow"
+        case .untilTime(let end): "Paused until " + DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short)
+        case .untilDate(let end): "Paused until " + DateFormatter.localizedString(from: end, dateStyle: .medium, timeStyle: .short)
+        }
+    }
+
     private static var versionLine: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
@@ -157,7 +183,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return item
     }
 
-    @objc private func togglePause() { actions.togglePause() }
+    @objc private func startPause(_ sender: NSMenuItem) {
+        guard let index = sender.representedObject as? Int, Self.lengths.indices.contains(index) else { return }
+        actions.pause(Self.lengths[index])
+    }
+    @objc private func resume() { actions.resume() }
     @objc private func showGame() { actions.showGame() }
     @objc private func pickCorner(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let corner = Corner(rawValue: raw) else { return }
