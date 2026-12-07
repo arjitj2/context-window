@@ -9,6 +9,8 @@ final class HotKey {
     private var handlerRef: EventHandlerRef?
     private let id: UInt32
     private let handler: () -> Void
+    /// False when macOS refused the key (usually because another app has it).
+    private(set) var isRegistered = false
 
     init(keyCode: UInt32, modifiers: [String], handler: @escaping () -> Void) {
         self.handler = handler
@@ -27,8 +29,9 @@ final class HotKey {
             hotKey.handler()
             return noErr
         }, 1, &spec, me, &handlerRef)
-        RegisterEventHotKey(keyCode, Self.carbonModifiers(modifiers), EventHotKeyID(signature: OSType(0x4357_4B59), id: id),
-                            GetApplicationEventTarget(), 0, &hotKeyRef)
+        let status = RegisterEventHotKey(keyCode, Self.carbonModifiers(modifiers), EventHotKeyID(signature: OSType(0x4357_4B59), id: id),
+                                         GetApplicationEventTarget(), 0, &hotKeyRef)
+        isRegistered = status == noErr && hotKeyRef != nil
     }
 
     deinit {

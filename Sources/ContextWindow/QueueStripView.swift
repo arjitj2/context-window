@@ -22,6 +22,8 @@ final class QueueStripView: NSView {
     /// The selected row (where ↩ goes); nil means Enter's default.
     var selected: ConversationID? { didSet { needsDisplay = true } }
     var mode: PanelMode = .game { didSet { needsDisplay = true } }
+    /// The global shortcut as the keys line shows it ("⌃⌥Space").
+    var shortcutLabel = Shortcut.standard.label { didSet { needsDisplay = true } }
     var onClickRow: ((ConversationID) -> Void)?
     /// The time the rows' clocks count to (the demo's frames use a simulated one).
     var clock: () -> Date = { Date() }
@@ -117,7 +119,7 @@ final class QueueStripView: NSView {
         }
         switch (mode, isPlaying) {
         case (.glance, false):
-            add("⌃⌥Space", "focus")
+            add(shortcutLabel, "focus")
             line.append(text(" · or click a row", .secondaryLabelColor))
         case (.glance, true):
             add("[ ]", "scroll")

@@ -12,6 +12,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var setCorner: (Corner) -> Void
         var glance: () -> GlanceSetting
         var setGlance: (GlanceSetting) -> Void
+        var shortcutLabel: () -> String
+        var editShortcut: () -> Void
         /// .on when registered, .mixed while macOS waits for approval in Login Items, .off otherwise.
         var openAtLogin: () -> NSControl.StateValue
         var toggleOpenAtLogin: () -> Void
@@ -140,6 +142,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         glance.submenu = glances
         menu.addItem(glance)
+        menu.addItem(entry("Keyboard shortcut: \(actions.shortcutLabel())…", #selector(editShortcut)))
         let login = entry("Open at login", #selector(toggleOpenAtLogin))
         login.state = actions.openAtLogin()
         if login.state == .mixed { login.title = "Open at login (needs approval in Login Items)" }
@@ -210,6 +213,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         guard let raw = sender.representedObject as? String, let corner = Corner(rawValue: raw) else { return }
         actions.setCorner(corner)
     }
+    @objc private func editShortcut() { actions.editShortcut() }
     @objc private func pickGlance(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let setting = GlanceSetting(rawValue: raw) else { return }
         actions.setGlance(setting)
