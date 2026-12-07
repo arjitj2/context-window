@@ -117,7 +117,7 @@ The time on each row is how long it has been in that state: working for, done fo
 
 The list scrolls to keep the selected row visible. Your pick resets to the default whenever the panel hides.
 
-A ready conversation leaves the list when you open it from Context Window (Enter or a click), or when you're on it yourself in Claude or Codex once the panel is gone (after Esc, or once it slides away). A conversation that has shown no activity for 10 minutes is dropped from "working".
+A ready conversation leaves the list when you open it from Context Window (Enter or a click), or when you're on it yourself in Claude or Codex once the panel is gone (after Esc, or once it slides away). A conversation that has shown no activity for 10 minutes is dropped from "working"; one waiting on a background agent gets an hour from the agent's launch, since the agent works out of the thread's sight.
 
 The menu bar icon is a small window outline with its bottom-right corner filled in: the panel in its screen corner. It follows the menu bar's light or dark appearance. When conversations are ready, their count appears beside it; with none ready it's the icon alone. Its menu:
 
@@ -300,6 +300,12 @@ After your last move the header reads "solved" (in green) and the final position
 | **Codex cloud tasks** | Yes, with cloud threads turned on | Codex's sidebar "Working" status, read through macOS Accessibility. "Working" must hold for 3 seconds before it counts, and a task is done when its row stays but "Working" is gone. |
 | Claude Code / Codex in a terminal | No | Ignored on purpose |
 
+**Background agents.** A thread that's waiting on a background agent it started is still working, even after its own turn has ended: waiting on the agent is waiting on the thread. It counts as done only once every background agent it started has finished and the thread has ended the turn that picks up their results. Needs you still comes first: a thread asking for your approval or input needs you whether or not a background agent is running.
+
+- **Claude local threads:** the thread's transcript records each background agent it launches, and the notice Claude Code queues when one finishes.
+- **Claude cloud threads:** Claude's sidebar stops saying "Running" when the main turn ends, so the background agent shows only in the thread itself, as a "… running" step. While you have that thread open, the step keeps it working; elsewhere, it reads as done until the main agent picks up again.
+- **Codex:** a thread's turn stays open while the subagents it spawns work, so the turn itself covers the wait.
+
 Both modes behave the same for every supported kind of conversation; only the way Context Window learns about them differs. Which Claude thread you're looking at comes from Claude Desktop's own log, for local and cloud threads alike. Which Codex thread you're looking at comes from the Codex window's title.
 
 Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, and any Claude thread whose id isn't known, are opened by clicking their row in the app's sidebar.
@@ -309,6 +315,7 @@ Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, a
 - Codex shows no "writing to you" signal, so on a Codex cloud task the game may appear while Codex is writing its answer.
 - Codex cloud tasks are known by their title. When Codex renames a task mid-run, it briefly appears under both names, and the old name is dropped without counting as done.
 - Cloud threads and tasks are only seen while their app is running, and only those listed in its sidebar.
+- A Claude cloud thread waiting on a background agent counts as working only while it's the open thread (see **Background agents** above).
 
 ## Setup and permissions
 
