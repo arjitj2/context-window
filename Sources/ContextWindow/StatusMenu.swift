@@ -10,6 +10,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var showGame: () -> Void
         var corner: () -> Corner
         var setCorner: (Corner) -> Void
+        var glance: () -> GlanceSetting
+        var setGlance: (GlanceSetting) -> Void
         /// .on when registered, .mixed while macOS waits for approval in Login Items, .off otherwise.
         var openAtLogin: () -> NSControl.StateValue
         var toggleOpenAtLogin: () -> Void
@@ -127,6 +129,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         corner.submenu = corners
         menu.addItem(corner)
+        let glance = NSMenuItem(title: "Glance in other apps", action: nil, keyEquivalent: "")
+        let glances = NSMenu()
+        let glanceNow = actions.glance()
+        for option in GlanceSetting.allCases {
+            let item = entry(option.title, #selector(pickGlance(_:)))
+            item.representedObject = option.rawValue
+            item.state = option == glanceNow ? .on : .off
+            glances.addItem(item)
+        }
+        glance.submenu = glances
+        menu.addItem(glance)
         let login = entry("Open at login", #selector(toggleOpenAtLogin))
         login.state = actions.openAtLogin()
         if login.state == .mixed { login.title = "Open at login (needs approval in Login Items)" }
@@ -196,6 +209,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func pickCorner(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let corner = Corner(rawValue: raw) else { return }
         actions.setCorner(corner)
+    }
+    @objc private func pickGlance(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let setting = GlanceSetting(rawValue: raw) else { return }
+        actions.setGlance(setting)
     }
     @objc private func toggleOpenAtLogin() { actions.toggleOpenAtLogin() }
     @objc private func connect() { actions.connect() }

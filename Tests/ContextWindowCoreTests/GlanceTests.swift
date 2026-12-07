@@ -40,8 +40,9 @@ private func q(_ events: [(String, AgentSignal, Double)]) -> ConversationQueue {
 
 // When glance mode shows.
 
-private func tick(_ p: inout GlancePolicy, _ queue: ConversationQueue, at s: Double, inAgentApp: Bool = false, lastKey: Double = -100) -> Bool {
-    p.update(now: t(s), queue: queue, inAgentApp: inAgentApp, secondsSinceLastKey: s - lastKey)
+private func tick(_ p: inout GlancePolicy, _ queue: ConversationQueue, at s: Double, inAgentApp: Bool = false, lastKey: Double = -100,
+                  setting: GlanceSetting = .always) -> Bool {
+    p.update(now: t(s), queue: queue, inAgentApp: inAgentApp, secondsSinceLastKey: s - lastKey, setting: setting)
 }
 
 @Test func glanceShowsOutsideAgentsWhenSomethingIsGoingOn() {
@@ -108,4 +109,60 @@ private func tick(_ p: inout GlancePolicy, _ queue: ConversationQueue, at s: Dou
     p.dismiss(queue: queue)
     p.showNow()
     #expect(tick(&p, queue, at: 6))
+}
+
+// The glance setting.
+
+@Test func glanceOffNeverShowsOnItsOwn() {
+    var p = GlancePolicy()
+    let queue = q([("a", .done, 0), ("b", .working, 0)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true, setting: .off)
+    #expect(!tick(&p, queue, at: 5, setting: .off))
+    #expect(!tick(&p, queue, at: 60, setting: .off))
+}
+
+@Test func glanceWhenReadyWaitsForAThreadToFinish() {
+    var p = GlancePolicy()
+    var queue = q([("a", .working, 0)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true, setting: .whenReady)
+    #expect(!tick(&p, queue, at: 5, setting: .whenReady))
+    #expect(!tick(&p, queue, at: 30, setting: .whenReady))              // working isn't enough
+    queue.apply(AgentEvent(conversation: id("a"), signal: .done, at: t(40)))
+    #expect(tick(&p, queue, at: 41, setting: .whenReady))               // long settled: shows at once
+}
+
+@Test func glanceWhenReadyShowsForAThreadThatNeedsYou() {
+    var p = GlancePolicy()
+    let queue = q([("a", .working, 0), ("a", .needsYou, 2)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true, setting: .whenReady)
+    _ = tick(&p, queue, at: 5, setting: .whenReady)
+    #expect(tick(&p, queue, at: 9, setting: .whenReady))
+}
+
+@Test func glanceWhenReadyStillWaitsForTypingToStop() {
+    var p = GlancePolicy()
+    let queue = q([("a", .done, 0)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true, setting: .whenReady)
+    #expect(!tick(&p, queue, at: 5, lastKey: 3, setting: .whenReady))
+    #expect(tick(&p, queue, at: 9, lastKey: 3, setting: .whenReady))
+}
+
+@Test func hotkeyShowsGlanceEvenWhenItsOff() {
+    var p = GlancePolicy()
+    let queue = q([("a", .working, 0)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true, setting: .off)
+    _ = tick(&p, queue, at: 5, setting: .off)
+    p.showNow()
+    #expect(tick(&p, queue, at: 6, setting: .off))
+    #expect(tick(&p, queue, at: 20, setting: .off))                     // stays until dismissed
+    p.dismiss(queue: queue)
+    #expect(!tick(&p, queue, at: 21, setting: .off))
+}
+
+@Test func glanceSettingReadsFromConfig() throws {
+    let decode = { (json: String) in try JSONDecoder().decode(Config.self, from: Data(json.utf8)).glance }
+    #expect(try decode("{}") == .always)
+    #expect(try decode(#"{"glance": "whenReady"}"#) == .whenReady)
+    #expect(try decode(#"{"glance": "off"}"#) == .off)
+    #expect(try decode(#"{"glance": "sometimes"}"#) == .always)
 }

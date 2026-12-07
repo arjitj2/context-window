@@ -21,7 +21,7 @@ Requires macOS 14 or later, on Apple silicon or Intel. Context Window checks for
 
 - Works with **Claude Desktop** and **Codex Desktop**, for local and cloud threads.
 - **Game mode:** while an agent works on the thread you're looking at, a small game slides into a screen corner. Space to play.
-- **Glance mode:** switch to another app (your browser, Slack, your editor) while agents work, and the panel shows only your threads: what's working, what's done, what needs you, and how long your agents have been waiting on you. Click a row to jump back. It never takes a key you're using.
+- **Glance mode:** switch to another app (your browser, Slack, your editor) while agents work, and the panel shows only your threads: what's working, what's done, what needs you, and how long your agents have been waiting on you. Click a row to jump back. It never takes a key you're using. Settings can limit it to when something's ready, or turn it off.
 - When the agent is ready, press Enter and you're back in that conversation.
 
 [`docs/behavior.md`](docs/behavior.md) has the details: when the panel appears and hides, every key, and which conversations it sees.
