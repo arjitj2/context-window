@@ -68,11 +68,11 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 
 ## Keys
 
-**In game mode**, while the game is showing and you haven't typed since it appeared, Space goes to the game even before you've clicked it. Space is the only key taken before the panel has the keyboard: Tab moves focus in the agent's message box, and `[` and `]` are characters you type.
+**In game mode**, while the game is showing, you haven't typed since it appeared, and the agent's message box is empty, Space goes to the game even before you've clicked it. With words already in the message box you paused mid-message, so Space stays yours. Space is the only key taken before the panel has the keyboard: Tab moves focus in the agent's message box, and `[` and `]` are characters you type.
 
 | Key | When | What it does |
 |---|---|---|
-| **Space** | Game showing, you haven't typed since it appeared | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays. On Sudoku, Minesweeper and Chess it only takes the keyboard. |
+| **Space** | Game showing, you haven't typed since it appeared, the message box is empty | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays. On Sudoku, Minesweeper and Chess it only takes the keyboard. |
 | **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Sudoku, Minesweeper, Chess). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper and Chess are always kept as you left them. |
 | **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
 | **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |

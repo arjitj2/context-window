@@ -14,9 +14,18 @@ public enum SpaceArming {
     }
 
     /// `secondsSinceShown`: how long the panel has been up. Any keystroke since then (the user is typing
-    /// elsewhere while waiting) keeps Space disarmed until the next popup.
+    /// elsewhere while waiting) keeps Space disarmed until the next popup. `composingDraft`: the agent's message
+    /// box has words in it, so the user paused mid-message and a Space is the next character, not "play".
     public static func shouldArm(enabled: Bool, panelVisible: Bool, playing: Bool, secondsSinceLastKey: TimeInterval,
-                                 secondsSinceShown: TimeInterval = 0) -> Bool {
-        enabled && panelVisible && !playing && secondsSinceLastKey >= idleThreshold && secondsSinceLastKey >= secondsSinceShown
+                                 secondsSinceShown: TimeInterval = 0, composingDraft: Bool = false) -> Bool {
+        enabled && panelVisible && !playing && !composingDraft
+            && secondsSinceLastKey >= idleThreshold && secondsSinceLastKey >= secondsSinceShown
+    }
+
+    /// The focused element (its accessibility role and value) is a text box with something typed in it.
+    /// Claude's empty message box reads as a lone newline, so whitespace alone isn't a draft.
+    public static func isDraft(role: String?, value: String?) -> Bool {
+        guard let role, ["AXTextArea", "AXTextField"].contains(role), let value else { return false }
+        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
