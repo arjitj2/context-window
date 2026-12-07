@@ -39,9 +39,16 @@ public final class ClaudeUITracker {
 
         let focusedSession = focusedSession == StayCheck.noThread ? nil : focusedSession
         learnOpenThread(title: state.openTitle, focused: focusedSession)
+        let openBefore = openKey(state, focusedSession: focusedSession)
 
-        for thread in state.threads {
-            let key = resolve(thread, localIDForTitle: localIDForTitle)
+        for row in state.threads {
+            let key = resolve(row, localIDForTitle: localIDForTitle)
+            var thread = row
+            // The sidebar stops saying "Running" when the main turn ends, even while a background agent it
+            // started works on. In the open thread that shows as a "… running" step: still a wait.
+            if key == openBefore, state.openStepRunning, [.idle, .unread].contains(thread.status) {
+                thread = .init(key: row.key, title: row.title, status: .running)
+            }
             guard !key.hasPrefix("local_") else {
                 // A new local thread can reach the sidebar before its record has its title, and was tracked
                 // as a cloud thread under its title until now: that entry is the same thread, seen twice.
@@ -74,10 +81,7 @@ public final class ClaudeUITracker {
             tracks[key] = track
         }
 
-        // Claude's log names the focused session even when the header title can't be read. Use it only for a
-        // thread already known by that id; an unknown cloud id would become a second, untitled row.
-        let openKey = state.openTitle.flatMap { idByTitle[$0] } ?? focusedSession.flatMap { isKnown($0) ? $0 : nil }
-        if let open = openKey {
+        if let open = openKey(state, focusedSession: focusedSession) {
             // A "… running" step (thinking, a command, a tool) is quiet work even inside the streaming turn;
             // streaming with no step showing is text arriving for the user to read.
             let phase: Phase = state.openStepRunning ? .quiet
@@ -92,6 +96,12 @@ public final class ClaudeUITracker {
             }
         }
         return out
+    }
+
+    /// Claude's log names the focused session even when the header title can't be read. Use it only for a
+    /// thread already known by that id; an unknown cloud id would become a second, untitled row.
+    private func openKey(_ state: ClaudeUIState, focusedSession: String?) -> String? {
+        state.openTitle.flatMap { idByTitle[$0] } ?? focusedSession.flatMap { isKnown($0) ? $0 : nil }
     }
 
     /// Keys this tracker reported as cloud threads that are really local threads (their hooks report them).

@@ -22,7 +22,9 @@ public enum AgentSignal: Equatable, Sendable {
     /// working: a turn started. toolUse: the agent ran a command/edit (silent work).
     /// output: the agent finished thinking or wrote text, so words are on screen for the user to read.
     /// activity: anything else the agent did.
+    /// backgroundStarted / backgroundFinished: a background agent (by its id) the thread launched, and its end.
     case working, needsYou, done, activity, toolUse, output
+    case backgroundStarted(String), backgroundFinished(String)
 }
 
 public struct AgentEvent: Equatable, Sendable {

@@ -27,7 +27,11 @@ public final class ClaudeMonitor {
     public func poll() -> [(event: AgentEvent, info: ConversationInfo, transcriptPath: String?)] {
         let fresh = tailer.readNewLines().compactMap(ClaudeHookEvent.parse(line:)).map { (hook: $0, heldAt: now()) }
         let candidates = pending + fresh
-        guard !candidates.isEmpty else { return transcriptOutput() }
+        let fromTranscripts = transcriptOutput()
+        // Background launches go first: one read in the same poll as the turn's Stop must not let it end the wait.
+        let background = fromTranscripts.filter { $0.event.signal != .output }
+        let output = fromTranscripts.filter { $0.event.signal == .output }
+        guard !candidates.isEmpty else { return background + output }
 
         let unmatchedIDs = Set(candidates.filter { index.record(forCLISession: $0.hook.cliSessionID) == nil }.map(\.hook.cliSessionID))
         if !unmatchedIDs.isEmpty, !unmatchedIDs.isSubset(of: knownMisses) || index.directoriesChanged() {
@@ -50,7 +54,7 @@ public final class ClaudeMonitor {
             out.append((event, info, item.hook.transcriptPath))
             if let path = item.hook.transcriptPath { track(path, id: id, info: info) }
         }
-        return out + transcriptOutput()
+        return background + out + output
     }
 
     private func track(_ path: String, id: ConversationID, info: ConversationInfo) {
@@ -62,16 +66,46 @@ public final class ClaudeMonitor {
         }
     }
 
-    /// Thinking or text blocks the main agent finished writing (Claude Code logs each block once complete).
+    /// Thinking or text blocks the main agent finished writing (Claude Code logs each block once complete),
+    /// and background agents it launched or heard back from.
     private func transcriptOutput() -> [(event: AgentEvent, info: ConversationInfo, transcriptPath: String?)] {
         var out: [(event: AgentEvent, info: ConversationInfo, transcriptPath: String?)] = []
         for (path, entry) in transcripts {
             for line in entry.tailer.readNewLines() {
-                guard let at = Self.outputTime(fromTranscriptLine: line) else { continue }
-                out.append((AgentEvent(conversation: entry.id, signal: .output, at: at), entry.info, path))
+                if let at = Self.outputTime(fromTranscriptLine: line) {
+                    out.append((AgentEvent(conversation: entry.id, signal: .output, at: at), entry.info, path))
+                } else if let item = Self.background(fromTranscriptLine: line) {
+                    out.append((AgentEvent(conversation: entry.id, signal: item.signal, at: item.at), entry.info, path))
+                }
             }
         }
         return out
+    }
+
+    /// A background agent the main agent launched (its Agent call returned `async_launched` with the agent's id),
+    /// or one finishing (Claude Code queues a `<task-notification>` naming that id for the main agent).
+    static func background(fromTranscriptLine line: String) -> (signal: AgentSignal, at: Date)? {
+        guard line.contains("async_launched") || line.contains("<task-notification>"),
+              let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              let at = (object["timestamp"] as? String).flatMap(Self.date)
+        else { return nil }
+        if object["type"] as? String == "user", (object["isSidechain"] as? Bool) != true,
+           let result = object["toolUseResult"] as? [String: Any], result["status"] as? String == "async_launched",
+           let agent = result["agentId"] as? String {
+            return (.backgroundStarted(agent), at)
+        }
+        if object["type"] as? String == "queue-operation", object["operation"] as? String == "enqueue",
+           let content = object["content"] as? String, content.contains("<task-notification>"),
+           let start = content.range(of: "<task-id>"), let end = content.range(of: "</task-id>", range: start.upperBound..<content.endIndex) {
+            return (.backgroundFinished(String(content[start.upperBound..<end.lowerBound])), at)
+        }
+        return nil
+    }
+
+    private static func date(_ stamp: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: stamp)
     }
 
     static func outputTime(fromTranscriptLine line: String) -> Date? {

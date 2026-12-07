@@ -5,8 +5,17 @@ public struct ConversationQueue: Sendable {
     public private(set) var conversations: [ConversationID: Conversation] = [:]
     /// When you last answered an agent: sent a prompt, or approved what a thread needed you for.
     public private(set) var lastAnsweredAt: Date?
+    /// Background agents each thread launched that haven't finished, and when the latest one started.
+    /// While any run, the thread's turn ending doesn't make it done: you're still waiting on it.
+    private var background: [ConversationID: (ids: Set<String>, latest: Date)] = [:]
+    /// How long a background wait may go without a sign of life before it's dropped as stale.
+    public static let backgroundStaleAfter: TimeInterval = 3600
 
     public init() {}
+
+    func hasBackgroundWork(_ id: ConversationID) -> Bool {
+        !(background[id]?.ids.isEmpty ?? true)
+    }
 
     public mutating func apply(_ event: AgentEvent) {
         let id = event.conversation
@@ -17,6 +26,11 @@ public struct ConversationQueue: Sendable {
             set(id, .working, since: event.at, existing: existing, tool: nil, output: nil)  // new turn
         case .needsYou:
             set(id, .needsYou, since: event.at, existing: existing, tool: existing?.lastToolAt, output: existing?.lastOutputAt)
+        case .done where hasBackgroundWork(id):
+            // The main turn ended, but a background agent is still working for it.
+            if existing?.state != .working {
+                set(id, .working, since: event.at, existing: existing, tool: existing?.lastToolAt, output: existing?.lastOutputAt)
+            }
         case .done:
             let since = existing?.state == .done ? existing!.since : event.at
             set(id, .done, since: since, existing: existing, tool: existing?.lastToolAt, output: existing?.lastOutputAt)
@@ -40,6 +54,19 @@ public struct ConversationQueue: Sendable {
             }
         case .output:
             if existing?.state == .working { conversations[id]?.lastOutputAt = event.at }
+        case .backgroundStarted(let agent):
+            var entry = background[id] ?? (ids: [], latest: event.at)
+            entry.ids.insert(agent)
+            entry.latest = max(entry.latest, event.at)
+            background[id] = entry
+            // Read after the turn's Stop (the two arrive by different routes): the wait isn't over.
+            if existing == nil || (existing?.state == .done && existing!.since >= event.at) {
+                set(id, .working, since: event.at, existing: existing, tool: existing?.lastToolAt, output: existing?.lastOutputAt)
+            }
+        case .backgroundFinished(let agent):
+            // The main agent picks up the report in a turn of its own, whose Stop ends the wait.
+            background[id]?.ids.remove(agent)
+            if background[id]?.ids.isEmpty == true { background[id] = nil }
         }
     }
 
@@ -54,6 +81,7 @@ public struct ConversationQueue: Sendable {
     /// Forgets a conversation that turned out to be another one seen twice.
     public mutating func remove(_ id: ConversationID) {
         conversations[id] = nil
+        background[id] = nil
     }
 
     public mutating func markOpened(_ id: ConversationID) {
@@ -61,12 +89,21 @@ public struct ConversationQueue: Sendable {
     }
 
     /// Removes working conversations with no sign of life for `staleAfter`: the later of their last
-    /// state change and `lastActivity` (e.g. transcript modification time) is too old.
+    /// state change and `lastActivity` (e.g. transcript modification time) is too old. A background agent
+    /// works out of the thread's sight, so a thread waiting on one gets `backgroundStaleAfter` from its launch.
     /// The decision lives here so callers never read the queue while it's being mutated.
     public mutating func dropStale(now: Date, staleAfter: TimeInterval, lastActivity: (ConversationID) -> Date?) {
         for (id, conversation) in conversations where conversation.state == .working {
-            let alive = max(conversation.since, lastActivity(id) ?? conversation.since)
-            if now.timeIntervalSince(alive) > staleAfter { conversations[id] = nil }
+            var alive = max(conversation.since, lastActivity(id) ?? conversation.since)
+            var limit = staleAfter
+            if let waiting = background[id] {
+                alive = max(alive, waiting.latest)
+                limit = max(staleAfter, Self.backgroundStaleAfter)
+            }
+            if now.timeIntervalSince(alive) > limit {
+                conversations[id] = nil
+                background[id] = nil
+            }
         }
     }
 
