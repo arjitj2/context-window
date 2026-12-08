@@ -34,13 +34,24 @@ private func queue(_ events: [(ConversationID, AgentSignal, Double)]) -> Convers
     #expect(run(&p, now: t(110), queue: done, isPlaying: true, paused: false))
 }
 
-@Test func lingersThenHides() {
+@Test func leavesSoonAfterTheThreadFinishes() {
     var p = PopupPolicy(popupDelay: 4)
     _ = p.update(now: t(5), queue: queue([(a, .working, 0), (a, .toolUse, 0)]), isPlaying: false, paused: false)
     let done = queue([(a, .working, 0), (a, .toolUse, 0), (a, .done, 10)])
-    #expect(run(&p, now: t(10), queue: done, isPlaying: false, paused: false))
-    #expect(run(&p, now: t(54), queue: done, isPlaying: false, paused: false))
-    #expect(!run(&p, now: t(56), queue: done, isPlaying: false, paused: false))
+    #expect(run(&p, now: t(10), queue: done, isPlaying: false, paused: false))   // long enough to see the ✓
+    #expect(run(&p, now: t(11.5), queue: done, isPlaying: false, paused: false))
+    #expect(!run(&p, now: t(12.25), queue: done, isPlaying: false, paused: false))
+}
+
+@Test func aThreadWorkingElsewhereDoesNotKeepTheGameUp() {
+    var p = PopupPolicy(popupDelay: 4)
+    let busy = queue([(a, .working, 0), (a, .toolUse, 0), (b, .working, 1), (b, .toolUse, 1)])
+    _ = p.update(now: t(5), queue: busy, isPlaying: false, paused: false, eligible: { $0 == a })
+    let aDone = queue([(a, .working, 0), (a, .toolUse, 0), (b, .working, 1), (b, .toolUse, 1), (a, .done, 10)])
+    let justDone = p.update(now: t(10), queue: aDone, isPlaying: false, paused: false, eligible: { $0 == a })
+    let after = p.update(now: t(13), queue: aDone, isPlaying: false, paused: false, eligible: { $0 == a })
+    #expect(justDone)
+    #expect(!after)
 }
 
 @Test func staysWhileAnotherIsWorking() {

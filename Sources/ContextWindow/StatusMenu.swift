@@ -1,13 +1,15 @@
 import AppKit
 import ContextWindowCore
 
-/// Menu bar item: a count of ready conversations, plus the pause items, Show a game, a Settings submenu, Report a
+/// Menu bar item: a count of ready conversations, a line on what the panel is doing and why, the pause items, Show a game, a Settings submenu, Report a
 /// problem, Quit. The icon dims while paused. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
 final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
         var pause: (Pause.Length) -> Void
         var resume: () -> Void
         var showGame: () -> Void
+        /// What the panel is doing and why ("Game: appears once you stop typing"); nil while paused.
+        var reason: () -> String?
         var corner: () -> Corner
         var setCorner: (Corner) -> Void
         var glance: () -> GlanceSetting
@@ -88,6 +90,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let status = NSMenuItem(title: "\(workingCount) working · \(readyCount) ready", action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
+        if let reason = actions.reason() {
+            let line = NSMenuItem(title: reason, action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            menu.addItem(line)
+        }
         menu.addItem(.separator())
         if let paused = pause.description(at: Date()) {
             let line = NSMenuItem(title: Self.title(paused), action: nil, keyEquivalent: "")

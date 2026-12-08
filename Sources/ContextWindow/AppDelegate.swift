@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tickTimer: Timer?
     private var spaceTimer: Timer?
     private var shownAt = Date.distantPast
+    private var typingClock = TypingClock()
+    private var panelReason: PanelReason?
     private var spaceHeldForDraft = false
     private var draftCheckedAt: Date?
     private var lastDraft = false
@@ -60,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pause: { [weak self] length in self?.startPause(length) },
             resume: { [weak self] in self?.endPause("resumed") },
             showGame: { [weak self] in self?.showAndFocus() },
+            reason: { [weak self] in self?.panelReason?.text },
             corner: { [weak self] in self?.config.corner ?? .bottomRight },
             setCorner: { [weak self] corner in self?.setCorner(corner) },
             glance: { [weak self] in self?.config.glance ?? .always },
@@ -261,12 +264,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             waitingOn = nil
             strip.pinned = nil
         }
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let idle = secondsSinceTyping()
         let gameVisible = policy.update(now: Date(), queue: monitor.queue, isPlaying: focus.isPlaying, paused: paused,
                                         secondsSinceLastKey: idle, eligible: onThread, onThread: onThread)
-        let glanceVisible = glance.update(now: Date(), queue: monitor.queue, inAgentApp: mode == .game,
+        let glanceVisible = glance.update(now: Date(), queue: monitor.queue, inAgentApp: mode == .game, app: frontmost,
                                           secondsSinceLastKey: paused ? 0 : idle, setting: config.glance)
         let visible = mode == .game ? gameVisible : glanceVisible
+        panelReason = reason(mode: mode, visible: visible, idle: idle, onThread: onThread)
         if hidden, mode == .game { logHoldReasons(frontmost: frontmost, claudeFocus: claudeFocus, staying: onThread, idle: idle) }
         if visible, hidden {
             fitListHeight()
@@ -283,6 +287,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if strip.isPlaying != focus.isPlaying { strip.isPlaying = focus.isPlaying }
         if panel.isVisible { strip.needsDisplay = true }  // keeps the timers ticking
+    }
+
+    /// The menu's "why" line. A thread you're not on counts only as "elsewhere", whatever else holds it.
+    private func reason(mode: PanelMode, visible: Bool, idle: TimeInterval, onThread: (ConversationID) -> Bool) -> PanelReason? {
+        guard !paused else { return nil }  // the menu says "Paused" already
+        let queue = monitor.queue
+        switch mode {
+        case .game:
+            let now = Date()
+            let holds = queue.conversations.values.filter { $0.state == .working }.map { c -> HoldReason? in
+                onThread(c.id) ? policy.holdReason(for: c, now: now, paused: false, staying: true, secondsSinceLastKey: idle)
+                               : .onOtherThread
+            }
+            return .game(visible: visible, playing: focus.isPlaying, holds: holds)
+        case .glance:
+            return .glance(visible: visible, setting: config.glance, dismissed: glance.isDismissed,
+                           hasThreads: !queue.conversations.isEmpty,
+                           hasReady: queue.conversations.values.contains { $0.state != .working },
+                           typing: idle < PopupPolicy.typingIdle)
+        }
     }
 
     /// Switches the panel between the game (inside the agent apps) and the glance list (elsewhere).
@@ -333,8 +357,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.setHeights(gameArea: displayedMode == .game ? gameView.gameAreaHeight : 0, listHeight: height)
     }
 
+    /// Seconds since you last typed. A key pressed with ⌘ or ⌃ held (a screenshot, copy and paste) is a
+    /// shortcut, not typing.
+    private func secondsSinceTyping() -> TimeInterval {
+        let raw = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        return typingClock.sample(now: Date(), secondsSinceLastKey: raw,
+                                  shortcutHeld: flags.contains(.maskCommand) || flags.contains(.maskControl))
+    }
+
     private func updateSpaceKey() {
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let idle = secondsSinceTyping()
         // Typing while the game is up: get out of the way until the keyboard has been quiet a while.
         if panel.isVisible, SpaceArming.typedWhileShown(secondsSinceLastKey: idle, secondsSinceShown: Date().timeIntervalSince(shownAt),
                                                         playing: focus.isPlaying) {
@@ -343,9 +376,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DebugLog.write("hidden: typing in the agent app")
                 policy.hide()
             } else {
-                // Typing in another app is real work there: glance stays away until something new is ready.
-                DebugLog.write("glance dismissed: typing in another app")
-                glance.dismiss(queue: monitor.queue)
+                // The same as the game: away while you type, back after 4 s of quiet.
+                DebugLog.write("glance hidden: typing in another app")
+                glance.hideWhileTyping()
             }
             panel.slideOut()
         }

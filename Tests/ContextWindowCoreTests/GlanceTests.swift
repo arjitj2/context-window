@@ -67,7 +67,7 @@ private func tick(_ p: inout GlancePolicy, _ queue: ConversationQueue, at s: Dou
     #expect(tick(&p, queue, at: 9, lastKey: 3))                     // 6 s quiet, 4 s out
 }
 
-@Test func typingAwayDismissesUntilSomethingNewIsReady() {
+@Test func escapeDismissesUntilSomethingNewIsReady() {
     var p = GlancePolicy()
     var queue = q([("a", .done, 0), ("b", .working, 0)])
     _ = tick(&p, queue, at: 0, inAgentApp: true)
@@ -77,6 +77,33 @@ private func tick(_ p: inout GlancePolicy, _ queue: ConversationQueue, at s: Dou
     #expect(!tick(&p, queue, at: 30))
     queue.apply(AgentEvent(conversation: id("b"), signal: .done, at: t(40)))   // b just finished
     #expect(tick(&p, queue, at: 41))
+}
+
+@Test func typingHidesGlanceUntilYouStopTyping() {
+    // The same rule as the game: typing puts it away, 4 s of quiet brings it back.
+    var p = GlancePolicy()
+    let queue = q([("a", .done, 0), ("b", .working, 0)])
+    _ = tick(&p, queue, at: 0, inAgentApp: true)
+    _ = tick(&p, queue, at: 5)
+    #expect(tick(&p, queue, at: 9))
+    p.hideWhileTyping()
+    #expect(!tick(&p, queue, at: 10, lastKey: 9.5))
+    #expect(!tick(&p, queue, at: 13.25, lastKey: 9.5))
+    #expect(tick(&p, queue, at: 13.5, lastKey: 9.5))
+}
+
+@Test func escapeLastsUntilYouSwitchApps() {
+    var p = GlancePolicy()
+    let queue = q([("a", .done, 0), ("b", .working, 0)])
+    func at(_ s: Double, _ app: String) -> Bool {
+        p.update(now: t(s), queue: queue, inAgentApp: false, app: app, secondsSinceLastKey: 100)
+    }
+    _ = p.update(now: t(0), queue: queue, inAgentApp: true, secondsSinceLastKey: 100)
+    _ = at(5, "chrome")
+    #expect(at(9, "chrome"))
+    p.dismiss(queue: queue)
+    #expect(!at(20, "chrome"))
+    #expect(at(21, "slack"))                                          // another app: worth showing again
 }
 
 @Test func returningToTheAgentsClearsADismissal() {
