@@ -104,7 +104,7 @@ Once focused, the panel keys line reads "[ ] scroll   ↩ go   esc back". Before
 
 The same list appears under the game and on its own in glance mode, with at most three rows plus "… +N more". The panel grows and shrinks with it, so a short list leaves no empty space.
 
-1. **The thread you're waiting on**, the busy thread you were last on, is pinned first with ⏳ ("working 6:10").
+1. **The thread you're waiting on**, the busy thread you were last on, is pinned first. It looks like any other working row (gray **●**, "working 6:10").
 2. Then conversations that **need you** (amber **!**, "needs you 0:45"), then ones that are **done** (green **✓**, "done 3:20", oldest first), then other **working** ones (gray **●**, newest first).
 
 The time on each row is how long it has been in that state: working for, done for, or waiting on you for.

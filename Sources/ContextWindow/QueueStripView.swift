@@ -3,12 +3,12 @@ import ContextWindowCore
 
 /// The status list: a short stack of conversations, then key hints. Under the game in game mode; on its own
 /// in glance mode, with a "Waiting on you for 3:20 · 2 ready" line on top.
-///   ⏳ Onboarding flow                    working 6:10
+///   ● Onboarding flow                    working 6:10
 /// ▸ ✓ Landing page copy                    done 3:20 ↩
 ///   ! Deploy check                    needs you 0:45
 ///   … +2 more
 ///   tab game   [ ] scroll   ↩ go   esc hide
-/// The thread you're waiting on is pinned first; ▸ … ↩ marks the selected row. Text color carries the state.
+/// The thread you're waiting on is pinned first, drawn like any other row; ▸ … ↩ marks the selected row. Text color carries the state.
 /// Rows can be clicked.
 final class QueueStripView: NSView {
     static let maxRows = StatusListLayout.maxRows
@@ -77,7 +77,7 @@ final class QueueStripView: NSView {
         for (n, c) in stack.rows.enumerated() {
             // In glance mode the list is the top of the panel: the first row leaves room for the × button.
             let rightInset: CGFloat = (n == 0 && !showsWaitingLine && mode == .glance) ? GameView.headerRightInset : 14
-            drawRow(c, isTarget: c.id == target?.id, isPinned: c.id == pinned, y: y, now: now, rightInset: rightInset)
+            drawRow(c, isTarget: c.id == target?.id, y: y, now: now, rightInset: rightInset)
             rowFrames.append((c.id, NSRect(x: 0, y: y - 2, width: bounds.width, height: Self.rowHeight)))
             y -= Self.rowHeight
         }
@@ -87,8 +87,8 @@ final class QueueStripView: NSView {
         hintLine(target).draw(at: NSPoint(x: 14, y: 6))
     }
 
-    private func drawRow(_ c: Conversation, isTarget: Bool, isPinned: Bool, y: CGFloat, now: Date, rightInset: CGFloat) {
-        let (symbol, color, state) = style(c, isPinned: isPinned, now: now)
+    private func drawRow(_ c: Conversation, isTarget: Bool, y: CGFloat, now: Date, rightInset: CGFloat) {
+        let (symbol, color, state) = style(c, now: now)
         let right = NSMutableAttributedString(attributedString: text(state, color))
         right.append(text(isTarget ? "  ↩" : "   ", .labelColor, bold: true))
         let rightWidth = right.size().width
@@ -97,16 +97,16 @@ final class QueueStripView: NSView {
         if isTarget { text("▸", .labelColor, bold: true).draw(at: NSPoint(x: 4, y: y)) }
         let left = NSMutableAttributedString(attributedString: text(symbol + " ", color, bold: true))
         let room = bounds.width - 14 - rightInset - rightWidth - left.size().width - 10
-        left.append(text(truncate(c.displayTitle, toWidth: room), .labelColor, bold: isPinned))
+        left.append(text(truncate(c.displayTitle, toWidth: room), .labelColor))
         left.draw(at: NSPoint(x: 14, y: y))
     }
 
-    private func style(_ c: Conversation, isPinned: Bool, now: Date) -> (String, NSColor, String) {
+    private func style(_ c: Conversation, now: Date) -> (String, NSColor, String) {
         let elapsed = Self.elapsed(since: c.since, now: now)
         switch c.state {
         case .needsYou: return ("!", Self.amber, "needs you \(elapsed)")
         case .done: return ("✓", .systemGreen, "done \(elapsed)")
-        case .working: return (isPinned ? "⏳" : "●", .secondaryLabelColor, "working \(elapsed)")
+        case .working: return ("●", .secondaryLabelColor, "working \(elapsed)")
         }
     }
 
