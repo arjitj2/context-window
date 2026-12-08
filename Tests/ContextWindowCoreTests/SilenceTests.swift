@@ -24,16 +24,17 @@ private func shows(_ queue: ConversationQueue, at s: Double, staying: @escaping 
     return visible
 }
 
-// Silence: thinking with nothing written yet, or a command running, earns the game.
+// Any working turn earns the game 4 s in, whatever the agent is doing.
 
 @Test func longThinkingShowsAtDelay() {
     #expect(!shows(q([(.working, 0)]), at: 3.75))
     #expect(shows(q([(.working, 0)]), at: 4))
 }
 
-@Test func textLandingEarlyHoldsTheGame() {
-    // thinking finished at 2 s → the answer is streaming to the user
-    #expect(!shows(q([(.working, 0), (.output, 2)]), at: 30))
+@Test func textArrivingDoesNotHoldTheGame() {
+    // The agent writing to you doesn't change when it appears: a rule you can't see isn't predictable.
+    #expect(!shows(q([(.working, 0), (.output, 2)]), at: 3.75))
+    #expect(shows(q([(.working, 0), (.output, 2)]), at: 4))
 }
 
 @Test func commandAfterTextEarnsTheGame() {
@@ -41,8 +42,8 @@ private func shows(_ queue: ConversationQueue, at s: Double, staying: @escaping 
     #expect(shows(queue, at: 9.25))
 }
 
-@Test func newTextAfterCommandHoldsAgain() {
-    #expect(!shows(q([(.working, 0), (.output, 2), (.toolUse, 9), (.output, 12)]), at: 20))
+@Test func newTextAfterCommandKeepsItUp() {
+    #expect(shows(q([(.working, 0), (.output, 2), (.toolUse, 9), (.output, 12)]), at: 20))
 }
 
 // Never pop while the user is typing.
@@ -64,9 +65,9 @@ private func shows(_ queue: ConversationQueue, at s: Double, staying: @escaping 
     #expect(shows(queue, at: 61.5, staying: { $0 >= arrivesAt }))
 }
 
-// Dismiss means "not while I'm here": leaving and coming back resets it.
+// Esc means "not this turn": leaving and coming back doesn't bring it back; the next prompt does.
 
-@Test func dismissResetsAfterLeavingAndReturning() {
+@Test func dismissLastsTheTurnEvenAfterLeavingAndReturning() {
     var p = PopupPolicy(popupDelay: 4)
     let queue = q([(.working, 0), (.toolUse, 1)])
     var here = true
@@ -80,8 +81,15 @@ private func shows(_ queue: ConversationQueue, at s: Double, staying: @escaping 
     here = false
     #expect(!tick(10))   // left
     here = true
-    #expect(!tick(11))   // back, settling
-    #expect(tick(12.5))  // offered again
+    #expect(!tick(11))
+    #expect(!tick(30))   // still this turn
+    var next = queue
+    next.apply(AgentEvent(conversation: a, signal: .done, at: t(40)))
+    next.apply(AgentEvent(conversation: a, signal: .working, at: t(50)))   // the next prompt
+    let early = p.update(now: t(53), queue: next, isPlaying: false, paused: false, secondsSinceLastKey: 100, eligible: { _ in true })
+    let offered = p.update(now: t(54.5), queue: next, isPlaying: false, paused: false, secondsSinceLastKey: 100, eligible: { _ in true })
+    #expect(!early)
+    #expect(offered)
 }
 
 // A command from a conversation the app didn't know was working (e.g. restarted mid-turn) counts as working.
@@ -94,12 +102,12 @@ private func shows(_ queue: ConversationQueue, at s: Double, staying: @escaping 
 
 // Reasons for the log.
 
-@Test func holdReasonsForSilenceTypingAndWriting() {
+@Test func holdReasonsForTypingAndWriting() {
     var p = PopupPolicy(popupDelay: 4)
     let writing = q([(.working, 0), (.output, 2)]).conversations[a]!
     let quiet = q([(.working, 0)]).conversations[a]!
     _ = p.update(now: t(0), queue: q([(.working, 0)]), isPlaying: false, paused: false, secondsSinceLastKey: 100)
-    #expect(p.holdReason(for: writing, now: t(10), paused: false, staying: true, secondsSinceLastKey: 100) == .agentWriting)
+    #expect(p.holdReason(for: writing, now: t(10), paused: false, staying: true, secondsSinceLastKey: 100) == nil)
     #expect(p.holdReason(for: quiet, now: t(10), paused: false, staying: true, secondsSinceLastKey: 0.3) == .userTyping)
     #expect(p.holdReason(for: quiet, now: t(10), paused: false, staying: true, secondsSinceLastKey: 100) == nil)
 }

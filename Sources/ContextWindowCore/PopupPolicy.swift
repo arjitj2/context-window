@@ -7,19 +7,20 @@ public enum Banner: Equatable, Sendable {
 
 /// Why a working turn isn't showing the game (for the debug log). nil means it would show.
 public enum HoldReason: String, Sendable {
-    case paused, dismissed, onOtherThread, tooSoon, agentWriting, userTyping
+    case paused, dismissed, onOtherThread, tooSoon, userTyping
 }
 
 /// Decides when the game panel is on screen.
 ///
-/// The game is offered for a busy turn with nothing to read (past `popupDelay`, the agent isn't writing,
-/// the user isn't typing) wherever `eligible` allows: the busy thread itself, or any non-agent app.
-/// Arriving back on the busy thread (`onThread` turning true) offers it after `arriveSettle` and clears a
-/// dismissal. Once shown, it stays while anything is working or the user is playing, then lingers
-/// `lingerAfterIdle`. A manual show (hotkey or menu) stays until `hide()`.
+/// The game is offered for a busy turn (past `popupDelay`, the user isn't typing) wherever `eligible` allows:
+/// the busy thread you're on. Arriving back on the busy thread (`onThread` turning true) offers it after
+/// `arriveSettle`. Once shown, it stays while a thread it's eligible for is working or the user is playing,
+/// then leaves `lingerAfterDone` later. A dismissal (Esc) lasts for the turns running then: the next prompt
+/// is a new turn. A manual show (hotkey or menu) stays until `hide()`.
 public struct PopupPolicy: Sendable {
     public var popupDelay: TimeInterval
-    public var lingerAfterIdle: TimeInterval = 45
+    /// After the thread finishes: long enough to see its ✓ in the list.
+    public var lingerAfterDone: TimeInterval = 2
     public static let arriveSettle: TimeInterval = 1.5
     /// Keyboard quiet needed before the game (re)appears. Matches the popup delay, so the game shows ~4 s
     /// after you send, whether it's a new prompt or a message queued while the agent works.
@@ -59,7 +60,8 @@ public struct PopupPolicy: Sendable {
             trackPresence(working, now: now, onThread: eligible)
         }
 
-        if queue.anyWorking {
+        let busyHere = working.contains { eligible($0.id) }
+        if busyHere || isPlaying {
             idleSince = nil
         } else if idleSince == nil {
             idleSince = now
@@ -77,9 +79,9 @@ public struct PopupPolicy: Sendable {
         if manual { return true }
         if paused, !isPlaying {
             isVisible = false
-        } else if queue.anyWorking || isPlaying {
+        } else if busyHere || isPlaying {
             isVisible = true
-        } else if let idleSince, now.timeIntervalSince(idleSince) < lingerAfterIdle {
+        } else if let idleSince, now.timeIntervalSince(idleSince) < lingerAfterDone {
             isVisible = true
         } else {
             isVisible = false
@@ -96,7 +98,6 @@ public struct PopupPolicy: Sendable {
         if !staying { return .onOtherThread }
         if now < c.since.addingTimeInterval(popupDelay) { return .tooSoon }
         if let arrived = arrivedAt[key], now < arrived.addingTimeInterval(Self.arriveSettle) { return .tooSoon }
-        if c.isWriting { return .agentWriting }
         if secondsSinceLastKey < Self.typingIdle { return .userTyping }
         return nil
     }
@@ -111,7 +112,6 @@ public struct PopupPolicy: Sendable {
                 arrivedAt[key] = c.since                       // they were there when it started
             } else if here, lastOnThread[key] == false {
                 arrivedAt[key] = now                           // came back to the busy thread
-                dismissed.remove(key)                          // a dismissal lasts until they return
             }
             lastOnThread[key] = here
         }
@@ -131,7 +131,8 @@ public struct PopupPolicy: Sendable {
         manual = false
     }
 
-    /// The user doesn't want the game right now: hide, and don't auto-pop for these turns while they stay.
+    /// The user doesn't want the game right now: hide, and don't auto-pop for these turns. The next prompt
+    /// starts a new turn, and the game with it.
     public mutating func dismiss(queue: ConversationQueue) {
         hide()
         for c in queue.conversations.values where c.state == .working {

@@ -20,30 +20,30 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 
 ## Game mode
 
-**It appears** when **all** of these are true:
+**The rule:** while the thread you're looking at is working, the game is up whenever you're not typing.
 
-- **You're looking at a busy thread** in Claude or Codex.
-- **There's nothing for you to read.** The agent is thinking or running commands. While it writes its answer to you, the game stays away.
-- **It's at least 4 seconds into the turn.** Quick replies never trigger it.
-- **You've stopped typing for 4 seconds.** It never appears mid-sentence. Sending a prompt or a queued follow-up counts as your last keystroke, so the game appears about 4 seconds after you send.
-- **You haven't waved it away** for this thread (see Esc below), and it isn't paused.
+**It appears** once the thread has been working for 4 seconds and you haven't typed for 4 seconds. Sending a prompt or a queued follow-up counts as your last keystroke, so it's about 4 seconds after you send, and a reply quicker than that never brings it up. What the agent is doing meanwhile (thinking, running commands, writing its answer to you) makes no difference. **Coming back to a busy thread** from somewhere else offers it after about 1.5 seconds on it, so a passing glance doesn't trigger it.
 
-**Coming back to a busy thread** from somewhere else offers the game after about 1.5 seconds on it, so a passing glance doesn't trigger it.
+**Typing** means keys pressed without ⌘ or ⌃ held. Shortcuts such as ⌘⇧4 for a screenshot, or ⌘C and ⌘V, don't count, so they don't hide the panel or hold it back.
 
 **It goes away** when:
 
+- **The thread finishes.** It stays about 2 seconds, long enough to see the ✓ in the list, then slides away.
+- **You type while it's showing.** It hides, and comes back once you've been quiet for 4 seconds if the thread is still working.
 - **You switch to another thread** in Claude or Codex.
 - **You switch to another app.** Glance mode takes over.
-- **You type while it's showing.** It hides, and comes back once you've been quiet for 4 seconds if the thread is still busy.
-- **You press Esc** in the game, or click **×**. That means "not now": it stays away until you come back to that thread after being somewhere else.
-- **Nothing is working** and you're not playing. It lingers for 45 seconds, then slides away.
+- **You press Esc** in the game, or click **×**. That means "not this turn": it stays away until you send that thread its next prompt, even if you leave and come back.
 - **You press Enter** to go back to a conversation.
+
+**While you're playing** (the panel has the keyboard), only your own Esc, ×, Enter, ⌃⌥Space, or a click somewhere else ends it: the thread finishing, a pause, or a thread switch elsewhere doesn't take the game away.
 
 **⌃⌥Space** shows the game any time, whatever's running. It's the default global shortcut; **Settings ▸ Keyboard shortcut…** changes it, and wherever this page says ⌃⌥Space it means your shortcut.
 
 ## Glance mode
 
-**It appears** about 4 seconds after you switch to any app other than Claude or Codex, when at least one thread is working, done, or needs you, and you're not typing. With nothing working or ready, nothing shows.
+**The rule:** in any other app, while a thread is working, done or needs you, the list is up whenever you're not typing.
+
+**It appears** about 4 seconds after you switch to any app other than Claude or Codex, when at least one thread is working, done, or needs you, and you haven't typed for 4 seconds. With nothing working or ready, nothing shows.
 
 **Settings ▸ Glance in other apps** sets when it may appear:
 
@@ -61,8 +61,8 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 
 **It goes away** when:
 
-- **You type in that app.** You're working there, so it stays away until a thread newly becomes ready, or until you go back to Claude or Codex.
-- **You press Esc** while it's focused, or click **×**: hidden until a thread newly becomes ready.
+- **You type in that app.** It hides, and comes back once you've been quiet for 4 seconds, as the game does. Shortcuts with ⌘ or ⌃ don't count as typing.
+- **You press Esc** while it's focused, or click **×**: hidden until you switch to another app, a thread newly finishes or needs you, or you go back to Claude or Codex.
 - **You go back to Claude or Codex.** Game mode, or nothing, takes over.
 - **Nothing is working or ready anymore.**
 
@@ -76,7 +76,7 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 | **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Sudoku, Minesweeper, Chess). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper and Chess are always kept as you left them. |
 | **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
 | **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |
-| **Esc** | The panel has the keyboard | Not now: hides the game while you stay on this thread |
+| **Esc** | The panel has the keyboard | Not this turn: hides the game until you send that thread its next prompt |
 | **Click ×** | Any time | The same as Esc, keyboard or not |
 | **⌃⌥Space** | Any time | Shows the game, or hands the keyboard back if you're playing |
 
@@ -122,6 +122,7 @@ A ready conversation leaves the list when you open it from Context Window (Enter
 The menu bar icon is a small window outline with its bottom-right corner filled in: the panel in its screen corner. It follows the menu bar's light or dark appearance. When conversations are ready, their count appears beside it; with none ready it's the icon alone. Its menu:
 
 - the count of working and ready conversations
+- what the panel is doing and why, for example "Game: appears once you stop typing", "Game: hidden for this turn (Esc)", "Glance: hidden until you switch apps or a thread finishes", "Glance: off in Settings" or "Nothing working or ready". It's left out while paused, since the pause line says why.
 - **Pause**, **Pause for 1 hour**, **Pause until tomorrow** (until 8 AM the next morning; from midnight to 4 AM, until 8 AM that same morning): while paused, neither the game nor the glance list appears on its own (**Show a game now** and ⌃⌥Space still work), and the menu bar icon is dimmed. The menu then shows how long the pause lasts ("Paused until 3:45 PM", "Paused until 8:00 AM tomorrow" or just "Paused") and **Resume**. A pause is kept if you quit and reopen Context Window, and one with an end lifts itself when that time comes.
 - **Show a game now**
 - **Settings** ▸ (see [Settings](#settings))
@@ -371,7 +372,7 @@ Menu bar icon → Settings ▸ Edit config file… opens `config.json`:
 
 | Key | Default | |
 |---|---|---|
-| `popupDelaySeconds` | `4` | how far into a turn the game may appear |
+| `popupDelaySeconds` | `4` | how long a thread works before the game may appear |
 | `hotKeyCode` / `hotKeyModifiers` | Space / ⌃⌥ | the global shortcut (easier to set from Settings ▸ Keyboard shortcut…) |
 | `corner` | `bottomRight` | where the game sits: `topLeft`, `topRight`, `bottomLeft` or `bottomRight` (anything else reads as `bottomRight`) |
 | `spaceToPlay` | `true` | whether Space goes to the game while it's showing (game mode only) |
