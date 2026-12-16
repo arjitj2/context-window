@@ -1,7 +1,7 @@
 import AppKit
 import ContextWindowCore
 
-/// `ContextWindow --demo --demo-window connect|welcome|welcome-codex|welcome-done|shortcut|shortcut-recording --out <file.png> [--appearance light|dark]`: draws one of the
+/// `ContextWindow --demo --demo-window connect|connect-antigravity|welcome|welcome-codex|welcome-antigravity|welcome-done|shortcut|shortcut-recording --out <file.png> [--appearance light|dark]`: draws one of the
 /// setup windows into a PNG at 2x, without showing it, so its layout can be checked. Its files (a made-up
 /// `~/.claude/settings.json`) live in a temporary folder; nothing of the user's is read or written.
 enum DemoWindows {
@@ -22,14 +22,18 @@ enum DemoWindows {
         if let logo = NSImage(contentsOfFile: "Resources/brand/logo-512.png") { NSApp.applicationIconImage = logo }
         let window: NSWindow?
         switch name {
-        case "connect": window = ConnectWindow(paths: paths) { _ in }.window
-        case "welcome", "welcome-codex", "welcome-done":
+        case "connect": window = ConnectWindow(paths: paths, setup: .claudeCode) { _ in }.window
+        case "connect-antigravity": window = ConnectWindow(paths: paths, setup: .antigravity) { _ in }.window
+        case "welcome", "welcome-codex", "welcome-done", "welcome-antigravity":
             let facts = switch name {
             case "welcome-codex": SetupFacts(claudeFound: false, connected: false, codexFound: true, cloudOn: false)
-            case "welcome-done": SetupFacts(claudeFound: true, connected: true, codexFound: true, cloudOn: true)
+            case "welcome-done": SetupFacts(claudeFound: true, connected: true, codexFound: true, cloudOn: true,
+                                            antigravityFound: true, antigravityConnected: true)
+            case "welcome-antigravity": SetupFacts(claudeFound: true, connected: false, codexFound: true, cloudOn: false,
+                                                   antigravityFound: true)
             default: SetupFacts(claudeFound: true, connected: false, codexFound: true, cloudOn: false)
             }
-            window = WelcomeWindow(actions: .init(facts: { facts }, connect: { _, _ in }, turnOnCloud: {},
+            window = WelcomeWindow(actions: .init(facts: { facts }, connect: { _, _, _ in }, turnOnCloud: {},
                                                   openAtLoginIsOn: { false }, setOpenAtLogin: {}, finished: {})).window
         case "shortcut", "shortcut-recording":
             let controller = ShortcutWindow(actions: .init(current: { .standard }, save: { _ in true }, recording: { _ in }, finished: {}))

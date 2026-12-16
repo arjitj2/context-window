@@ -1,7 +1,8 @@
+import AppKit
 import ContextWindowCore
 import Foundation
 
-/// Polls the Claude and Codex sources and keeps the conversation queue up to date.
+/// Polls the Claude, Codex and Antigravity sources and keeps the conversation queue up to date.
 final class AgentMonitor {
     private(set) var queue = ConversationQueue()
     var onChange: (() -> Void)?
@@ -13,7 +14,10 @@ final class AgentMonitor {
     private var lastFocusRefresh = Date.distantPast
     private let codex: CodexMonitor
     private let codexTitles: CodexTitleIndex
-    /// Transcript (Claude) or rollout log (Codex) per conversation, used to detect stale turns.
+    private let antigravity: AntigravityMonitor
+    private var antigravityFocusReadAt = Date.distantPast
+    private var lastAntigravityFocus: String?
+    /// Transcript (Claude, Antigravity) or rollout log (Codex) per conversation, used to detect stale turns.
     private var activityFiles: [ConversationID: String] = [:]
     private var timers: [Timer] = []
     /// The agent apps' own UI, read through Accessibility: cloud thread/task status (they run no hooks or
@@ -37,6 +41,7 @@ final class AgentMonitor {
         claude = ClaudeMonitor(paths: paths, index: claudeIndex)
         codexTitles = CodexTitleIndex(url: paths.codexSessionIndex)
         codex = CodexMonitor(paths: paths, titles: codexTitles)
+        antigravity = AntigravityMonitor(paths: paths)
     }
 
     func start() {
@@ -64,6 +69,36 @@ final class AgentMonitor {
             lastFocusRefresh = Date()
         }
         return claudeIndex.mostRecentlyFocusedLocalID()
+    }
+
+    /// The conversation open in Antigravity, from its window title (read at most every 0.5 s). Only the window's
+    /// own title is read: Antigravity's window list breaks when an assistive app turns on Electron's full
+    /// accessibility tree (as Context Window does for Claude and Codex), so that is never done for it.
+    func focusedAntigravity() -> String? {
+        if Date().timeIntervalSince(antigravityFocusReadAt) < 0.5 { return lastAntigravityFocus }
+        antigravityFocusReadAt = Date()
+        let title = Self.windowTitle(bundleID: DeepLinker.bundleID(for: .antigravity))
+        lastAntigravityFocus = AntigravityFocus.conversation(windowTitle: title, titles: antigravity.titles)
+        return lastAntigravityFocus
+    }
+
+    /// The title of an app's focused window, through Accessibility. nil without the permission or a real window.
+    private static func windowTitle(bundleID: String) -> String? {
+        guard AXIsProcessTrusted(),
+              let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier
+        else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        let element = window as! AXUIElement
+        var role: CFTypeRef?
+        var title: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        guard role as? String == kAXWindowRole as String else { return nil }
+        AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title)
+        return title as? String
     }
 
     private func handleClaudeTree(_ nodes: [UINode]) {
@@ -126,6 +161,8 @@ final class AgentMonitor {
         case .codex:
             let title = id.id.hasPrefix("title:") ? String(id.id.dropFirst(6)) : codexTitles.title(for: id.id)
             return title.flatMap { codexRows[$0] }.map { codexUI.pressNode(at: $0) } ?? false
+        case .antigravity:
+            return false  // its window tree isn't read: ↩ brings Antigravity forward
         }
     }
 
@@ -142,6 +179,14 @@ final class AgentMonitor {
         }
         for item in codex.poll() {
             record(item.event, item.info, file: item.logPath)
+            changed = true
+        }
+        for item in antigravity.poll() {
+            record(item.event, item.info, file: item.transcriptPath)
+            changed = true
+        }
+        for id in antigravity.takeRetired() {
+            queue.remove(id)
             changed = true
         }
         if changed { onChange?() }

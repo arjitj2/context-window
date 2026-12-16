@@ -14,6 +14,8 @@ public enum DeepLinker {
             return nil
         case .codex:
             return id.id.hasPrefix("title:") ? nil : URL(string: "codex://threads/\(safe)")
+        case .antigravity:
+            return nil  // Antigravity's links only start a new prompt; ↩ brings the app forward instead
         }
     }
 
@@ -21,6 +23,7 @@ public enum DeepLinker {
         switch agent {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
+        case .antigravity: "com.google.antigravity"
         }
     }
 }

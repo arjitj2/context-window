@@ -10,18 +10,25 @@ public struct SetupFacts: Equatable, Sendable {
     public var codexFound: Bool
     /// Accessibility is granted, so cloud threads are on.
     public var cloudOn: Bool
+    /// Antigravity has been used here (`~/.gemini/antigravity` exists).
+    public var antigravityFound: Bool
+    /// Context Window's hooks are in `~/.gemini/config/hooks.json`.
+    public var antigravityConnected: Bool
 
-    public init(claudeFound: Bool, connected: Bool, codexFound: Bool, cloudOn: Bool) {
+    public init(claudeFound: Bool, connected: Bool, codexFound: Bool, cloudOn: Bool,
+                antigravityFound: Bool = false, antigravityConnected: Bool = false) {
         self.claudeFound = claudeFound
         self.connected = connected
         self.codexFound = codexFound
         self.cloudOn = cloudOn
+        self.antigravityFound = antigravityFound
+        self.antigravityConnected = antigravityConnected
     }
 }
 
 /// One row of the Welcome window: a part of the setup, whether it's done, and the button that does it.
 public struct SetupRow: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case claude, codex, cloud }
+    public enum Kind: Equatable, Sendable { case claude, codex, antigravity, cloud }
     public enum Status: Equatable, Sendable {
         /// Set up, or nothing to set up.
         case done
@@ -47,8 +54,9 @@ public enum Welcome {
         !welcomeShown && !connectDeclined && !connected
     }
 
+    /// Antigravity's row shows only where Antigravity has been used (or is already connected).
     public static func rows(_ facts: SetupFacts) -> [SetupRow] {
-        [claude(facts), codex(facts), cloud(facts)]
+        [claude(facts), codex(facts), antigravity(facts), cloud(facts)].compactMap { $0 }
     }
 
     static func claude(_ facts: SetupFacts) -> SetupRow {
@@ -67,6 +75,18 @@ public enum Welcome {
             ? "Nothing to set up: Context Window reads Codex's session logs. If you only use Codex, you can skip Claude Code."
             : "Nothing to set up: when you use Codex, Context Window reads its session logs."
         return SetupRow(kind: .codex, title: "Codex", detail: detail, status: .done, action: nil)
+    }
+
+    static func antigravity(_ facts: SetupFacts) -> SetupRow? {
+        if facts.antigravityConnected {
+            return SetupRow(kind: .antigravity, title: "Antigravity",
+                            detail: "Connected. Context Window sees when an Antigravity conversation is working, needs you or is done.",
+                            status: .done, action: nil)
+        }
+        guard facts.antigravityFound else { return nil }
+        return SetupRow(kind: .antigravity, title: "Antigravity",
+                        detail: "Adds one hook entry to ~/.gemini/config/hooks.json so Context Window sees when an Antigravity conversation is working, needs you or is done. You'll see the exact change first.",
+                        status: .todo, action: "Connect…")
     }
 
     static func cloud(_ facts: SetupFacts) -> SetupRow {
