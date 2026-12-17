@@ -52,16 +52,16 @@ func meterAutopilotStopsInTheZone(seed: UInt64) {
 }
 
 @Test(arguments: 1...20)
-func laneRunnerAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
-    let game = play(LaneRunner(seed: seed), seconds: clipMargin)
+func railwayRunnersAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
+    let game = play(RailwayRunners(seed: seed), seconds: clipMargin)
     #expect(!game.isOver)
     #expect(game.score >= 200)
 }
 
 /// Past the speed cap and the hardest rows: every row can still be got through.
 @Test(arguments: 1...10)
-func laneRunnerAutopilotLastsAtTopSpeed(seed: UInt64) {
-    let game = play(LaneRunner(seed: seed), seconds: LaneRunner.rampTime + 20)
+func railwayRunnersAutopilotLastsAtTopSpeed(seed: UInt64) {
+    let game = play(RailwayRunners(seed: seed), seconds: RailwayRunners.rampTime + 20)
     #expect(!game.isOver)
 }
 
@@ -145,4 +145,21 @@ func flipAutopilotClearsObstacles(seed: UInt64) {
     #expect(!FlipAutopilot.shouldFlip(g))
     g.obstacles = [Flip.Obstacle(x: 70, w: 16, h: 30, onCeiling: true)]
     #expect(FlipAutopilot.shouldFlip(g))
+}
+
+@Test(arguments: 1...20)
+func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
+    var game = RailwayRunners(seed: seed)
+    var roofTime = 0.0, coins = 0
+    let dt = 1.0 / 60
+    for _ in 0..<Int(40 / dt) {
+        RailwayRunnersAutopilot.drive(&game)
+        game.step(dt: dt)
+        if game.y >= RailwayRunners.trainH - 0.01 { roofTime += dt }
+        coins = game.coins
+    }
+    #expect(!game.isOver)
+    // Roof runs come from 8 s in; over 32 s the autopilot spends a good while up top and picks up coins.
+    #expect(roofTime >= 4)
+    #expect(coins >= 20)
 }

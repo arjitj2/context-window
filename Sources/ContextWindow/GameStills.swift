@@ -27,7 +27,7 @@ enum GameStills {
         let chess = ChessGame(store: ChessStore(file: tempDir.appendingPathComponent("chess.json"))) { $0.first }
         let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
         gameView.forcePlaying = true
-        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", LaneRunner.title, SudokuGame.title, MinesweeperGame.title,
+        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, SudokuGame.title, MinesweeperGame.title,
                            ChessGame.title].first(where: { Self.key($0) == Self.key(name) }),
               gameView.show(title) else { return nil }
 
@@ -113,7 +113,7 @@ enum GameStills {
         }
     }
 
-    /// A game's name as the command line gives it: any case, spaces and dashes left out ("lanerunner").
+    /// A game's name as the command line gives it: any case, spaces and dashes left out ("railwayrunners").
     private static func key(_ name: String) -> String {
         name.lowercased().filter { $0 != " " && $0 != "-" }
     }

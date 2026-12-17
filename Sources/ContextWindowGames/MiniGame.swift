@@ -36,7 +36,7 @@ public struct KeyHint: Equatable, Sendable {
     }
 }
 
-/// A one-button game (Lane Runner also uses the arrows). Frozen until the first `press()`; `press()` after game
+/// A one-button game (Railway Runners also uses the arrows). Frozen until the first `press()`; `press()` after game
 /// over restarts at once.
 public protocol MiniGame {
     static var title: String { get }
