@@ -312,6 +312,8 @@ The header reads "Merge" on the left and "1,240 · best 5,312" on the right: thi
 
 **No moves left.** The board dims under "No moves left · x new game", and the game counts as finished.
 
+**Animation.** A slide plays out in about a quarter of a second: every tile glides to its new cell (0.1 s, easing out); then each merged tile pops on its cell (it swells by about a sixth and settles back, 0.12 s) while the new tile grows in from small (0.1 s). An arrow pressed mid-animation ends it at once and starts the next slide, so no key waits on an animation. The board and its saved file change the moment the key is pressed; the animation only draws. Undo and a new game show the board at once, and a slide still playing out ends at once when the panel loses the keyboard or another game comes up.
+
 ## Which conversations it sees
 
 | | Supported | How it knows what's happening |

@@ -13,6 +13,7 @@ import ContextWindowGames
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
 /// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. `--game-list 1` draws the
 /// list of games (what a held Tab opens) over the game. Their files live in a temporary folder.
+/// For Merge, `--slide-at <seconds>` slides once more and draws that slide's animation that far in.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
     static func render(arguments: [String: String], tempDir: URL) -> String? {
@@ -54,7 +55,7 @@ enum GameStills {
         let now = Date()
         switch title {
         case SudokuGame.title: setUpSudoku(sudoku, now: now)
-        case MergeGame.title: setUpMerge(merge)
+        case MergeGame.title: setUpMerge(merge, slideAt: arguments["--slide-at"].flatMap(Double.init))
         case MinesweeperGame.title: setUpMinesweeper(minesweeper, now: now)
         case ChessGame.title:
             guard let url = Bundle.main.url(forResource: "chess-puzzles", withExtension: "txt"),
@@ -179,11 +180,17 @@ enum GameStills {
     }
 
     /// A game some way in: 90 slides, mostly down and left as a steady player keeps the big tiles in a corner.
-    private static func setUpMerge(_ game: MergeGame) {
+    /// With `slideAt`, one more slide (the first of down, left, right, up that moves) shown `slideAt` seconds in.
+    private static func setUpMerge(_ game: MergeGame, slideAt: Double?) {
         let order: [MergeDirection] = [.down, .left, .down, .left, .right, .down, .left, .up]
         for n in 0..<90 where !game.isOver {
             game.handle(.slide(order[n % order.count]))
         }
+        game.advanceAnimation(by: MergeAnimation.duration)
+        guard let slideAt,
+              let direction = [MergeDirection.down, .left, .right, .up].first(where: { game.board.slid($0) != nil }) else { return }
+        game.handle(.slide(direction))
+        game.advanceAnimation(by: slideAt)
     }
 
     /// The first easy puzzle, after the opponent's opening move, with the piece to move picked up.
