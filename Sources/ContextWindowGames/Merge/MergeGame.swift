@@ -69,6 +69,8 @@ public final class MergeGame {
     /// The board before the last slide, for one step of undo.
     public private(set) var previous: MergeBoard?
     public private(set) var confirmingAbandon = false
+    /// The last slide playing out on screen, until it's done. Presentation only: `board` is already the new board.
+    public private(set) var animation: MergeAnimation?
     private var rng: SplitMix64
 
     public init(store: MergeStore, seed: UInt64 = UInt64.random(in: 0...UInt64.max)) {
@@ -84,6 +86,16 @@ public final class MergeGame {
     }
 
     public var isOver: Bool { !board.canMove }
+
+    /// The tiles to draw: the last slide mid-way, or the board standing still.
+    public var tiles: [MergeTile] { animation?.tiles ?? MergeTile.tiles(of: board) }
+
+    /// Moves the slide animation on. A finished animation goes away.
+    public func advanceAnimation(by seconds: TimeInterval) {
+        guard animation != nil else { return }
+        animation?.advance(by: seconds)
+        if animation?.isFinished == true { animation = nil }
+    }
     public var best: Int { max(store.best, board.score) }
 
     /// A key that isn't a panel key. Returns true if Merge used it.
@@ -99,6 +111,11 @@ public final class MergeGame {
         confirmingAbandon = false
     }
 
+    /// The board stops being played: any slide still playing out snaps to its end.
+    public func stopAnimation() {
+        animation = nil
+    }
+
     public func handle(_ input: MergeInput) {
         if confirmingAbandon {
             // Any key but a second ⌘N only takes the confirmation down.
@@ -108,16 +125,20 @@ public final class MergeGame {
         }
         switch input {
         case .slide(let direction):
-            guard !isOver, var next = board.slid(direction) else { return }
-            next.spawn(using: &rng)
+            guard !isOver, let (slid, moves) = board.slide(direction) else { return }
+            var next = slid
+            let spawned = next.spawn(using: &rng).map { (cell: $0, value: next.cells[$0]) }
             previous = board
             board = next
+            // A slide still playing out ends at once: this one starts from where that one ends.
+            animation = MergeAnimation(moves: moves, spawned: spawned)
             store.update(board: board, previous: previous)
             if isOver { store.recordFinished() }
         case .undo:
             guard let previous else { return }
             board = previous
             self.previous = nil
+            animation = nil
             store.update(board: board, previous: nil)
         case .newGame:
             if isOver || board.moves == 0 { startOver() } else { confirmingAbandon = true }
@@ -129,6 +150,7 @@ public final class MergeGame {
     private func startOver() {
         board = .start(using: &rng)
         previous = nil
+        animation = nil
         store.update(board: board, previous: nil)
     }
 }
@@ -147,8 +169,11 @@ extension MergeGame: BoardGame {
 
     public func panelKey(now: Date) { cancelAbandon() }
     public func noteActivity(now: Date) {}
-    public func tick(_ seconds: TimeInterval, now: Date) {}
-    public func leave(now: Date) { cancelAbandon() }
+    public func tick(_ seconds: TimeInterval, now: Date) { advanceAnimation(by: seconds) }
+    public func leave(now: Date) {
+        cancelAbandon()
+        stopAnimation()
+    }
     public func save(now: Date) { store.save() }
     public var keyHints: [KeyHint] { MergeText.keyHints(isOver: isOver) }
     public var keyGap: Int { 3 }

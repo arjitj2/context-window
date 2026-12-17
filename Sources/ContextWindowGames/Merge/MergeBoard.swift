@@ -3,6 +3,23 @@ public enum MergeDirection: Sendable, CaseIterable {
     case left, right, up, down
 }
 
+/// Where one tile went in a slide. Cells are indices into `MergeBoard.cells`.
+public struct MergeTileMove: Equatable, Sendable {
+    public var from: Int
+    public var to: Int
+    /// The tile's value before the slide.
+    public var value: Int
+    /// Whether it merges with another tile into one of twice its value at `to`.
+    public var merges: Bool
+
+    public init(from: Int, to: Int, value: Int, merges: Bool) {
+        self.from = from
+        self.to = to
+        self.value = value
+        self.merges = merges
+    }
+}
+
 /// A 4×4 Merge board: numbered tiles that slide together, two equal tiles merging into one of their sum.
 /// Cells are row-major from the top-left; 0 is empty.
 public struct MergeBoard: Codable, Equatable, Sendable {
@@ -50,18 +67,29 @@ public struct MergeBoard: Codable, Equatable, Sendable {
     /// meet merges once (the pair nearest the wall first), adding the new tile to the score. Nil if nothing moves.
     /// No new tile is added: that's `spawn`.
     public func slid(_ direction: MergeDirection) -> MergeBoard? {
+        slide(direction)?.board
+    }
+
+    /// `slid`, together with where every tile of this board went: one move per tile, a tile that stays put
+    /// included, the two tiles of a merge both ending on the cell of the tile they make.
+    public func slide(_ direction: MergeDirection) -> (board: MergeBoard, moves: [MergeTileMove])? {
         var next = self
+        var moves: [MergeTileMove] = []
         for line in Self.lines(direction) {
-            let values = line.map { cells[$0] }.filter { $0 != 0 }
+            let tiles = line.filter { cells[$0] != 0 }
             var merged: [Int] = []
             var i = 0
-            while i < values.count {
-                if i + 1 < values.count, values[i] == values[i + 1] {
-                    merged.append(values[i] * 2)
-                    next.score += values[i] * 2
+            while i < tiles.count {
+                let value = cells[tiles[i]], to = line[merged.count]
+                if i + 1 < tiles.count, cells[tiles[i + 1]] == value {
+                    moves.append(MergeTileMove(from: tiles[i], to: to, value: value, merges: true))
+                    moves.append(MergeTileMove(from: tiles[i + 1], to: to, value: value, merges: true))
+                    merged.append(value * 2)
+                    next.score += value * 2
                     i += 2
                 } else {
-                    merged.append(values[i])
+                    moves.append(MergeTileMove(from: tiles[i], to: to, value: value, merges: false))
+                    merged.append(value)
                     i += 1
                 }
             }
@@ -70,15 +98,17 @@ public struct MergeBoard: Codable, Equatable, Sendable {
         }
         guard next.cells != cells else { return nil }
         next.moves += 1
-        return next
+        return (next, moves)
     }
 
-    /// Puts a 2 (9 times in 10) or a 4 on a random empty cell. Does nothing on a full board.
-    public mutating func spawn<R: RandomNumberGenerator>(using rng: inout R) {
+    /// Puts a 2 (9 times in 10) or a 4 on a random empty cell, and returns that cell. Does nothing on a full board.
+    @discardableResult
+    public mutating func spawn<R: RandomNumberGenerator>(using rng: inout R) -> Int? {
         let empty = empties
-        guard !empty.isEmpty else { return }
+        guard !empty.isEmpty else { return nil }
         let cell = empty[Int.random(in: 0..<empty.count, using: &rng)]
         cells[cell] = Int.random(in: 0..<10, using: &rng) == 0 ? 4 : 2
+        return cell
     }
 
     /// Each row or column as cell indices, starting at the wall the tiles slide toward.
