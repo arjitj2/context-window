@@ -11,7 +11,8 @@ import ContextWindowGames
 /// an arcade game is written as a clip: one numbered PNG (`00000.png`, …) per step from `--from` to `--at`
 /// (`scripts/render-game-clips.sh`). The board games are set up
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
-/// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. Their files live in a temporary folder.
+/// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. `--game-list 1` draws the
+/// list of games (what a held Tab opens) over the game. Their files live in a temporary folder.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
     static func render(arguments: [String: String], tempDir: URL) -> String? {
@@ -76,6 +77,8 @@ enum GameStills {
             }
             if gameView.currentIsOver { note = "over" }
         }
+
+        if arguments.keys.contains("--game-list") { gameView.showGameList() }
 
         if let frames {
             guard written > 0 else { return nil }

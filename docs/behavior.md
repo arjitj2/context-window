@@ -73,13 +73,15 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 | Key | When | What it does |
 |---|---|---|
 | **Space** | Game showing, you haven't typed since it appeared, the message box is empty | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays, apart from ←/→ on Rails. On Sudoku, Minesweeper, Chess and Merge it only takes the keyboard. |
-| **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Rails, Sudoku, Minesweeper, Chess, Merge). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper, Chess and Merge are always kept as you left them. |
+| **Tab / ⇧Tab** | The panel has the keyboard | A tap switches to the next / previous game when you let go; holding Tab (or ⇧Tab) for about a third of a second opens the list of games instead (see below). The order is (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Rails, Sudoku, Minesweeper, Chess, Merge). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper, Chess and Merge are always kept as you left them. |
 | **← / →** | The panel has the keyboard, on Rails | Moves one track left / right. Holding an arrow moves one track; a paused run waits for Space |
 | **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
 | **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |
 | **Esc** | The panel has the keyboard | Not this turn: hides the game until you send that thread its next prompt |
 | **Click ×** | Any time | The same as Esc, keyboard or not |
 | **⌃⌥Space** | Any time | Shows the game, or hands the keyboard back if you're playing |
+
+**The list of games.** Hold Tab and a card opens over the game listing every game in rotation order, three to a row, with a dot by the one you're on, which starts highlighted. The game underneath stands still while the list is open (a run doesn't move, a board's timer doesn't run). ←/→ and Tab/⇧Tab move to the previous / next game in order, wrapping around the list; ↑/↓ move up / down within a column, wrapping to its other end. ↩ or Space plays the highlighted game, the same as switching to it with Tab (a run in progress there waits, paused, for Space); clicking a game plays it. Esc, or a click outside the card, closes the list and stays on the current game. Letting go of Tab leaves the list open, and any other key does nothing while it's up. While it's open the game's keys line reads "↑↓←→ pick   ↩ play   esc close". It closes by itself when the panel loses the keyboard or leaves game mode.
 
 The arrow keys do nothing in the other arcade games, and ↑/↓ do nothing on Rails; the arrows move the cursor on Sudoku, Minesweeper and Chess, and slide the tiles on Merge. Tab, ⇧Tab, `[`, `]`, ↩ and Esc are panel keys on every game, the board games included. `[` and `]` match the typed character, so they work on any keyboard layout.
 

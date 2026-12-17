@@ -18,6 +18,14 @@ public struct GameRotation: Sendable {
     /// Moves to the previous game (wrapping), pausing the one left.
     public mutating func previous() { move(by: -1) }
 
+    /// Moves straight to the game at `index` (from the list of games), pausing the one left. Staying on the
+    /// same game changes nothing.
+    public mutating func select(_ index: Int) {
+        guard (0..<count).contains(index), index != current else { return }
+        paused.insert(current)
+        current = index
+    }
+
     public func isPaused(_ index: Int) -> Bool { paused.contains(index) }
 
     public mutating func pause(_ index: Int) { paused.insert(index) }

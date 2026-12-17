@@ -7,7 +7,15 @@ import ContextWindowGames
 final class GameView: NSView {
     /// Height reserved at the bottom of the panel for the queue strip.
     /// Game mode shows the game above the list; glance mode is the list alone (no game, no game keys).
-    var mode: PanelMode = .game { didSet { needsDisplay = true } }
+    var mode: PanelMode = .game {
+        didSet {
+            if mode != .game {
+                tabHold.cancel()
+                gameList = nil
+            }
+            needsDisplay = true
+        }
+    }
 
     /// Height of the status list below the game area (it varies with the number of rows).
     var stripHeight: CGFloat = 61 { didSet { needsDisplay = true } }
@@ -50,6 +58,10 @@ final class GameView: NSView {
         }
     }
     private var titles: [String] { games.map { type(of: $0).title } + boards.map { type(of: $0.game).title } }
+    /// Tells a tap of Tab (next game) from a hold (the list of games).
+    private var tabHold = TabHold()
+    /// The list of games, while it's open. The current game stands still under it.
+    private var gameList: GameMenu?
     private var lastTimestamp: CFTimeInterval?
     private var link: CADisplayLink?
     private var keyObservers: [NSObjectProtocol] = []
@@ -89,6 +101,8 @@ final class GameView: NSView {
             },
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
                 guard let self else { return }
+                self.tabHold.cancel()
+                self.gameList = nil
                 for board in self.boards { board.game.leave(now: Date()) }
                 self.needsDisplay = true
             },
@@ -103,6 +117,11 @@ final class GameView: NSView {
 
     /// Moves the current game on by `dt` seconds (the display link calls this each frame; demo frames, on a fixed clock).
     func advance(by dt: Double) {
+        if tabHold.shouldOpen(at: ProcessInfo.processInfo.systemUptime) { openMenu() }
+        if gameList != nil {
+            needsDisplay = true
+            return
+        }
         if let board {
             if window?.isKeyWindow == true, mode == .game { board.game.tick(dt, now: Date()) }
         } else if isPlaying, mode == .game, !rotation.isPaused(current) {
@@ -119,6 +138,11 @@ final class GameView: NSView {
     // MARK: Keys
 
     override func keyDown(with event: NSEvent) {
+        if gameList != nil {
+            menuKey(event)
+            needsDisplay = true
+            return
+        }
         let action = PanelKeys.action(keyCode: event.keyCode, characters: event.characters,
                                       shift: event.modifierFlags.contains(.shift), mode: mode)
         if let game = board?.game, mode == .game {
@@ -138,8 +162,9 @@ final class GameView: NSView {
         switch action {
         case .play:                                          // key repeat ignored: hold = floatier jump, not auto-hops
             if !event.isARepeat { press() }
-        case .nextGame: switchGame(by: 1)
-        case .previousGame: switchGame(by: -1)
+        case .nextGame, .previousGame:
+            // A tap switches when Tab is let go; a hold opens the list of games (see keyUp and advance).
+            if !event.isARepeat { tabHold.press(at: event.timestamp, backward: action == .previousGame) }
         case .pickUp: onMoveSelection?(-1)
         case .pickDown: onMoveSelection?(1)
         case .go: onReturn?()
@@ -173,6 +198,17 @@ final class GameView: NSView {
     /// says (Sudoku moves its cursor, Minesweeper opens or flags). Before that, a click on the board only takes
     /// the keyboard. Anywhere else, the mouse drags the panel.
     override func mouseDown(with event: NSEvent) {
+        if let menu = gameList {
+            // A click on a game plays it; anywhere else closes the list.
+            let point = convert(event.locationInWindow, from: nil)
+            if let index = menuLayout(menu).cells.firstIndex(where: { $0.contains(point) }) {
+                chooseFromMenu(index)
+            } else {
+                self.gameList = nil
+            }
+            needsDisplay = true
+            return
+        }
         let button: BoardClick = event.modifierFlags.contains(.control) ? .controlLeft : .left
         guard boardClick(event, button: button) else { return dragPanel(event) }
     }
@@ -251,12 +287,34 @@ final class GameView: NSView {
     }
 
     override func keyUp(with event: NSEvent) {
+        if event.keyCode == 48 {
+            switch tabHold.release(at: event.timestamp) {
+            case .switchGame(let delta): switchGame(by: delta)
+            case .openMenu: openMenu()
+            case .none: break
+            }
+            needsDisplay = true
+            return
+        }
         if event.keyCode == 49, current < games.count, !rotation.isPaused(current) { games[current].release() }
     }
 
     func switchGame(by delta: Int) {
         board?.game.leave(now: Date())
         if delta >= 0 { rotation.next() } else { rotation.previous() }
+        cameToGame()
+    }
+
+    /// Goes straight to the game at `index` in the rotation (from the list of games).
+    func switchGame(to index: Int) {
+        guard index != current else { return }
+        board?.game.leave(now: Date())
+        rotation.select(index)
+        cameToGame()
+    }
+
+    /// After switching: a board or a fresh or finished run is ready at once; a run in progress waits for Space.
+    private func cameToGame() {
         if let board {
             // A board game has no run to pause: it's saved as it is, and is back the moment it's shown.
             rotation.resume()
@@ -268,6 +326,84 @@ final class GameView: NSView {
         memory?.lastGame = titles[current]
         onGameChanged?()
     }
+
+    // MARK: The list of games
+
+    /// Demo stills (`--game-list`): the list of games open over the current game.
+    func showGameList() {
+        gameList = GameMenu(count: titles.count, current: current)
+        needsDisplay = true
+    }
+
+    private func openMenu() {
+        guard mode == .game else { return }
+        gameList = GameMenu(count: titles.count, current: current)
+        needsDisplay = true
+    }
+
+    private func menuKey(_ event: NSEvent) {
+        guard var menu = gameList else { return }
+        switch GameMenu.action(keyCode: event.keyCode, shift: event.modifierFlags.contains(.shift)) {
+        case .move(let move):
+            menu.move(move)
+            self.gameList = menu
+        case .choose:
+            chooseFromMenu(menu.highlighted)
+        case .close:
+            self.gameList = nil
+        case nil:
+            break
+        }
+    }
+
+    private func chooseFromMenu(_ index: Int) {
+        gameList = nil
+        switchGame(to: index)
+    }
+
+    /// Where the list of games is drawn: a card over the game area, and one rect per game, in rotation order.
+    private func menuLayout(_ menu: GameMenu) -> (card: NSRect, cells: [NSRect]) {
+        let area = gameRect
+        let rowHeight: CGFloat = 22, columnWidth: CGFloat = 106, pad: CGFloat = 8
+        let w = CGFloat(GameMenu.columns) * columnWidth + 2 * pad
+        let h = CGFloat(menu.rows) * rowHeight + 2 * pad
+        let card = NSRect(x: (area.midX - w / 2).rounded(), y: (area.midY - h / 2).rounded(), width: w, height: h)
+        let cells = (0..<menu.count).map { i in
+            NSRect(x: card.minX + pad + CGFloat(i % GameMenu.columns) * columnWidth,
+                   y: card.maxY - pad - CGFloat(i / GameMenu.columns + 1) * rowHeight,
+                   width: columnWidth, height: rowHeight)
+        }
+        return (card, cells)
+    }
+
+    private func drawMenu(_ menu: GameMenu) {
+        let layout = menuLayout(menu)
+        NSColor(white: 0.09, alpha: 1).setFill()
+        let card = NSBezierPath(roundedRect: layout.card, xRadius: 8, yRadius: 8)
+        card.fill()
+        NSColor.white.withAlphaComponent(0.12).setStroke()
+        card.lineWidth = 1
+        card.stroke()
+        for (i, cell) in layout.cells.enumerated() {
+            let selected = i == menu.highlighted
+            if selected {
+                NSColor.white.withAlphaComponent(0.14).setFill()
+                NSBezierPath(roundedRect: cell.insetBy(dx: 2, dy: 1), xRadius: 4, yRadius: 4).fill()
+            }
+            if i == menu.current {
+                // The game you're on: a small accent dot before its name.
+                NSColor.controlAccentColor.setFill()
+                NSBezierPath(ovalIn: NSRect(x: cell.minX + 7, y: cell.midY - 2.5, width: 5, height: 5)).fill()
+            }
+            let attributes = textAttributes(size: 12, weight: selected ? .bold : .regular,
+                                            color: selected ? .labelColor : .secondaryLabelColor)
+            let size = (titles[i] as NSString).size(withAttributes: attributes)
+            (titles[i] as NSString).draw(at: NSPoint(x: cell.minX + 17, y: cell.midY - size.height / 2), withAttributes: attributes)
+        }
+    }
+
+    /// The keys line while the list of games is open.
+    private static let menuKeyHints = [KeyHint("↑↓←→", "pick"), KeyHint("↩", "play"), KeyHint("esc", "close")]
 
     // MARK: Drawing
 
@@ -288,8 +424,13 @@ final class GameView: NSView {
         guard mode == .game else { return }
         if let board {
             drawBoard(board)
-            return
+        } else {
+            drawArcade()
         }
+        if let menu = gameList { drawMenu(menu) }
+    }
+
+    private func drawArcade() {
         let game = games[current]
         let isKey = isPlaying
         let area = gameRect
@@ -317,7 +458,7 @@ final class GameView: NSView {
         text("\(game.score)  ·  best \(max(best, game.score))", at: NSPoint(x: bounds.width - Self.headerRightInset, y: bounds.height - 24),
              size: 12, weight: .regular, alignRight: true)
 
-        drawKeysLine(game.keyHints, centeredAt: area.midX, y: stripHeight + 5)
+        drawKeysLine(gameList == nil ? game.keyHints : Self.menuKeyHints, centeredAt: area.midX, y: stripHeight + 5)
         NSColor.separatorColor.setFill()
         NSRect(x: 14, y: stripHeight, width: bounds.width - 28, height: 1).fill()
 
@@ -350,7 +491,11 @@ final class GameView: NSView {
             context?.setAlpha(1)
             drawPrompt(hintText, centeredAt: NSPoint(x: area.midX, y: area.midY))
         }
-        drawKeysLine(board.game.keyHints, gap: board.game.keyGap, centeredAt: area.midX, y: stripHeight + 5)
+        if gameList == nil {
+            drawKeysLine(board.game.keyHints, gap: board.game.keyGap, centeredAt: area.midX, y: stripHeight + 5)
+        } else {
+            drawKeysLine(Self.menuKeyHints, centeredAt: area.midX, y: stripHeight + 5)
+        }
         NSColor.separatorColor.setFill()
         NSRect(x: 14, y: stripHeight, width: bounds.width - 28, height: 1).fill()
     }
