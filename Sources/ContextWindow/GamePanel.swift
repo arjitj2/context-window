@@ -8,6 +8,8 @@ final class GamePanel: NSPanel {
     /// Header + game area + the game's keys line for the arcade games (Sudoku's is taller: `GameView.gameAreaHeight`).
     /// The status list's height is added on top of this.
     static let gameHeight: CGFloat = 182
+    /// How dark the tint over the see-through background is.
+    static let tintAlpha: CGFloat = 0.4
     private(set) var height: CGFloat = gameHeight + 61
     /// Where it appears. A change applies the next time the panel appears.
     var corner: Corner
@@ -45,6 +47,13 @@ final class GamePanel: NSPanel {
         background.wantsLayer = true
         background.layer?.cornerRadius = 14
         background.layer?.masksToBounds = true
+        // The blur takes on the brightness of what's behind it, so over a light window it turns pale and the
+        // white text washes out. A dark tint over the blur keeps the panel dark over any background.
+        let tint = NSView(frame: background.bounds)
+        tint.autoresizingMask = [.width, .height]
+        tint.wantsLayer = true
+        tint.layer?.backgroundColor = NSColor.black.withAlphaComponent(Self.tintAlpha).cgColor
+        background.addSubview(tint)
         contentView = background
     }
 
