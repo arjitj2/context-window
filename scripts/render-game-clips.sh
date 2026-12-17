@@ -31,11 +31,11 @@ from_of() {
     orbit)   echo 1.0 ;;   # the first obstacles are landing
     meter)   echo 0.3 ;;   # the needle heads for the first zone
     flip)    echo 1.0 ;;   # the first obstacles are close
-    rails)   echo 0.5 ;;   # the first row is on its way
+    lanerunner) echo 0.5 ;;   # the first row is on its way
   esac
 }
 GAMES=("$@")
-[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip rails)
+[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip lanerunner)
 
 scripts/build-app.sh
 

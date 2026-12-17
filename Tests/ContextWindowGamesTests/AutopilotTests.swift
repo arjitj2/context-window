@@ -52,16 +52,16 @@ func meterAutopilotStopsInTheZone(seed: UInt64) {
 }
 
 @Test(arguments: 1...20)
-func railsAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
-    let game = play(Rails(seed: seed), seconds: clipMargin)
+func laneRunnerAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
+    let game = play(LaneRunner(seed: seed), seconds: clipMargin)
     #expect(!game.isOver)
     #expect(game.score >= 200)
 }
 
 /// Past the speed cap and the hardest rows: every row can still be got through.
 @Test(arguments: 1...10)
-func railsAutopilotLastsAtTopSpeed(seed: UInt64) {
-    let game = play(Rails(seed: seed), seconds: Rails.rampTime + 15)
+func laneRunnerAutopilotLastsAtTopSpeed(seed: UInt64) {
+    let game = play(LaneRunner(seed: seed), seconds: LaneRunner.rampTime + 20)
     #expect(!game.isOver)
 }
 
