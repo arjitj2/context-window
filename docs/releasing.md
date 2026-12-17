@@ -151,7 +151,7 @@ To try the update path without the site, build two versions whose copies use a t
 scripts/record-demo.sh
 ```
 
-It builds the app, copies it to a temporary folder and runs the copy as `ContextWindow --demo --demo-frames <folder> --fps 50 --seconds 10`. Demo mode shows the panel in game mode with made-up threads ("Refactor auth middleware" working and waited on, "Write migration for invoices" done, "Fix flaky checkout test" needing you), plays Runner by itself (`RunnerAutopilot`) and, 7 seconds in, marks the waited-on thread done. It keeps its files in a temporary folder and installs no hooks, reads no Claude or Codex logs or windows, registers no hotkey, shows no menu bar item and never checks for updates. With `--demo-frames` it shows no window: it steps the demo exactly 1/fps per frame on a simulated clock, draws the panel itself at 2x into numbered PNGs and quits, so the frames are perfectly even and nothing is captured from the screen (no Screen Recording permission needed). `--demo` alone shows the panel in its corner, playing in real time. Neither is in any menu.
+It builds the app, copies it to a temporary folder and runs the copy as `ContextWindow --demo --demo-frames <folder> --fps 50 --seconds 10`. Demo mode shows the panel in game mode with made-up threads ("Refactor auth middleware" working and waited on, "Write migration for invoices" done, "Fix flaky checkout test" needing you), plays Runner by itself (`RunnerAutopilot`) and, 7 seconds in, marks the waited-on thread done. It keeps its files in a temporary folder and installs no hooks, reads no Claude, Codex or Antigravity logs or windows, registers no hotkey, shows no menu bar item and never checks for updates. With `--demo-frames` it shows no window: it steps the demo exactly 1/fps per frame on a simulated clock, draws the panel itself at 2x into numbered PNGs and quits, so the frames are perfectly even and nothing is captured from the screen (no Screen Recording permission needed). `--demo` alone shows the panel in its corner, playing in real time. Neither is in any menu.
 
 The script then puts the frames on a 4:3 backdrop in the site's corner orange and makes a looping 50 fps GIF (2 cs per frame, the shortest delay browsers honor) and an H.264 MP4 (`yuv420p`, CRF 20, `+faststart`) with its first frame as the poster. Pass another length in seconds as its argument. Your running copy of Context Window is left alone; the demo copy quits by itself, and is stopped by its PID if it hangs.
 
@@ -163,7 +163,7 @@ The Welcome and Connect windows can be drawn to a PNG without showing them or to
 .build/debug/ContextWindow --demo --demo-window welcome --out welcome.png --appearance dark
 ```
 
-`--demo-window` takes `welcome` (Claude found, not connected), `welcome-codex` (only Codex found), `welcome-done` (everything on) or `connect` (a made-up `settings.json` in a temporary folder), and `--appearance` takes `light` or `dark`. Run it from the repo so the preview can use the logo for the app icon.
+`--demo-window` takes `welcome` (Claude found, not connected), `welcome-codex` (only Codex found), `welcome-antigravity` (Claude, Codex and Antigravity found, none connected), `welcome-done` (everything on), `connect` (a made-up `settings.json` in a temporary folder), `connect-antigravity` (its `hooks.json` entry, in a temporary folder) or `shortcut` / `shortcut-recording` (the shortcut window, idle or recording), and `--appearance` takes `light` or `dark`. Run it from the repo so the preview can use the logo for the app icon.
 
 ## Rendering the games' pictures
 

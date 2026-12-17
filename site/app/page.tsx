@@ -32,9 +32,6 @@ function Hero() {
             Your agent takes two minutes. Your &ldquo;quick check&rdquo; of X and Slack takes twenty.
             Context Window keeps you in context while your agent does its work.
           </p>
-          <p className="works-line">
-            Works with <strong>Claude Desktop</strong> and <strong>Codex Desktop</strong>
-          </p>
           <div className="cta">
             <div className="cta-buttons">
               <DownloadButton />
@@ -62,7 +59,35 @@ function Hero() {
           </div>
         </figure>
       </div>
+      <WorksWith />
     </section>
+  );
+}
+
+/* The apps Context Window follows, local and cloud conversations in each. */
+const apps = [
+  { name: "Claude Desktop", icon: "/apps/claude.png" },
+  { name: "Codex Desktop", icon: "/apps/codex.png" },
+  { name: "Antigravity", icon: "/apps/antigravity.png" },
+];
+
+function WorksWith() {
+  return (
+    <div className="works-with">
+      <p className="works-with-label" id="works-with-label">
+        Works with
+        <span className="works-with-note">Local and cloud conversations</span>
+      </p>
+      <ul className="works-with-apps" aria-labelledby="works-with-label">
+        {apps.map((app) => (
+          <li key={app.name} className="works-app">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a 56 px icon, served as is */}
+            <img src={app.icon} alt="" width={56} height={56} />
+            <span className="works-app-name">{app.name}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -87,7 +112,7 @@ function HowItWorks() {
           <p className="step-n">01</p>
           <h3>Your agent starts working.</h3>
           <p>
-            You send a prompt in Claude or Codex and the agent gets going. Context Window waits until
+            You send a prompt in Claude, Codex or Antigravity and the agent gets going. Context Window waits until
             you&rsquo;ve stopped typing.
           </p>
         </li>
@@ -211,12 +236,12 @@ function Privacy() {
 
       <ul className="privacy-list">
         <li>
-          Reads Claude&rsquo;s and Codex&rsquo;s logs on your Mac, to know when an agent is
-          working, done or needs you.
+          Reads Claude&rsquo;s, Codex&rsquo;s and Antigravity&rsquo;s logs and local files on your Mac,
+          to know when an agent is working, done or needs you.
         </li>
         <li>
-          With cloud threads on, reads the window structure of Claude and Codex (through
-          Accessibility) to see which conversation you&rsquo;re on. Never screenshots or
+          With cloud threads on, reads the window structure of Claude, Codex and Antigravity
+          (through Accessibility) to see which conversation you&rsquo;re on. Never screenshots or
           recordings.
         </li>
         <li>Never sends your prompts, code or conversations anywhere.</li>

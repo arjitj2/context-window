@@ -43,7 +43,7 @@ const html = String.raw`<!doctype html>
     <div>
       <p class="eyebrow">CONTEXT WINDOW · FREE FOR MAC</p>
       <h1>Stay in context <em>while your agent works.</em></h1>
-      <p class="tagline"><strong>A tiny keyboard game</strong> while Claude or Codex works. One key takes you back.</p>
+      <p class="tagline"><strong>A tiny keyboard game</strong> while Claude, Codex or Antigravity works. One key takes you back.</p>
     </div>
     <div class="corner"><img src="data:image/png;base64,${panel}" /></div>
   </div>
