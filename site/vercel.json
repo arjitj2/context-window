@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../Resources/brand",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../Resources/brand ../Resources/Info.plist",
   "redirects": [
     {
       "source": "/download",
