@@ -37,6 +37,7 @@ Quick games, over within one wait:
 - **Orbit:** a dot circles a ring and Space reverses it. Dodge the obstacles that appear on it.
 - **Meter:** stop the sweeping needle inside the zone. Each hit makes the zone narrower.
 - **Flip:** run along the floor or the ceiling. Space flips gravity.
+- **Rails:** run down three train tracks. ←/→ change track to dodge the trains; Space jumps the hurdles.
 
 Longer games, a few moves per wait, kept as you left them:
 

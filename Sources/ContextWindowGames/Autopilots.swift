@@ -15,6 +15,7 @@ public enum Autopilot {
         case var g as Orbit: OrbitAutopilot.drive(&g); game = g
         case var g as Meter: MeterAutopilot.drive(&g); game = g
         case var g as Flip: FlipAutopilot.drive(&g); game = g
+        case var g as Rails: RailsAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -152,5 +153,53 @@ public enum FlipAutopilot {
     public static func drive(_ game: inout Flip) {
         guard !game.isOver else { return }
         if !game.isStarted || shouldFlip(game) { game.press() }
+    }
+}
+
+/// Moves off a track when a train on it is getting close, to the track whose next train is furthest off,
+/// and jumps hurdles so they pass under the middle of the jump.
+public enum RailsAutopilot {
+    /// Change tracks when the train ahead is this close (s), and treat a track as safe to cross when its
+    /// train is at least `crossTime` s away.
+    static let react = 0.75, crossTime = 0.3
+    /// How far into a jump (s) the hurdle should be right under the player: a jump lasts 0.5 s.
+    static let aimTime = 0.25
+
+    /// How far off (depth) the next train on `lane` is: 0 if one is alongside the player now, infinity if none.
+    static func trainAhead(_ game: Rails, lane: Int) -> Double {
+        game.obstacles.filter { $0.kind == .train && $0.lane == lane && $0.z + $0.depth > -4 }
+            .map { max(0, $0.z - Rails.playerDepth) }.min() ?? .infinity
+    }
+
+    /// The track to move toward now, or nil to stay.
+    public static func steer(_ game: Rails) -> Int? {
+        let here = trainAhead(game, lane: game.lane)
+        guard here < game.speed * react else { return nil }
+        var best: (lane: Int, ahead: Double)?
+        for lane in 0..<Rails.lanes where lane != game.lane {
+            // Two tracks over means crossing the middle one, which has to be clear for a moment.
+            if abs(lane - game.lane) == 2, trainAhead(game, lane: 1) < game.speed * crossTime { continue }
+            let ahead = trainAhead(game, lane: lane)
+            if ahead > here, ahead > best?.ahead ?? -1 { best = (lane, ahead) }
+        }
+        return best.map { $0.lane > game.lane ? 1 : -1 }
+    }
+
+    public static func shouldJump(_ game: Rails) -> Bool {
+        guard game.isOnGround else { return false }
+        return game.obstacles.contains { o in
+            guard o.kind == .hurdle, o.z + o.depth > 0,
+                  o.lane == game.lane || abs(game.x - Rails.laneX(o.lane)) < (Rails.playerW + o.width) / 2
+            else { return false }
+            let middle = o.z - Rails.playerDepth + (o.depth + Rails.playerDepth) / 2
+            return middle <= game.speed * aimTime
+        }
+    }
+
+    public static func drive(_ game: inout Rails) {
+        guard !game.isOver else { return }
+        guard game.isStarted else { return game.press() }
+        if let direction = steer(game) { game.steer(direction) }
+        if shouldJump(game) { game.press() }
     }
 }

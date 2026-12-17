@@ -27,7 +27,7 @@ enum GameStills {
         let chess = ChessGame(store: ChessStore(file: tempDir.appendingPathComponent("chess.json"))) { $0.first }
         let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
         gameView.forcePlaying = true
-        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", SudokuGame.title, MinesweeperGame.title,
+        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", "Rails", SudokuGame.title, MinesweeperGame.title,
                            ChessGame.title].first(where: { $0.lowercased() == name.lowercased() }),
               gameView.show(title) else { return nil }
 

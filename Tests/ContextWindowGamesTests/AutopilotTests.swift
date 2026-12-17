@@ -52,6 +52,20 @@ func meterAutopilotStopsInTheZone(seed: UInt64) {
 }
 
 @Test(arguments: 1...20)
+func railsAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
+    let game = play(Rails(seed: seed), seconds: clipMargin)
+    #expect(!game.isOver)
+    #expect(game.score >= 200)
+}
+
+/// Past the speed cap and the hardest rows: every row can still be got through.
+@Test(arguments: 1...10)
+func railsAutopilotLastsAtTopSpeed(seed: UInt64) {
+    let game = play(Rails(seed: seed), seconds: Rails.rampTime + 15)
+    #expect(!game.isOver)
+}
+
+@Test(arguments: 1...20)
 func flipAutopilotClearsObstacles(seed: UInt64) {
     let game = play(Flip(seed: seed), seconds: clipMargin)
     #expect(!game.isOver)

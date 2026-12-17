@@ -36,7 +36,8 @@ public struct KeyHint: Equatable, Sendable {
     }
 }
 
-/// A one-button game. Frozen until the first `press()`; `press()` after game over restarts at once.
+/// A one-button game (Rails also steers with ←/→). Frozen until the first `press()`; `press()` after game over
+/// restarts at once.
 public protocol MiniGame {
     static var title: String { get }
     /// The game's own keys, shown centered under the game.
@@ -47,12 +48,30 @@ public protocol MiniGame {
     mutating func press()
     /// The action key was let go. Games that don't care about holding ignore it.
     mutating func release()
+    /// Whether ←/→ do something in this game. Games that don't steer leave the arrows alone.
+    var steers: Bool { get }
+    /// ←/→ (-1 left, +1 right), for games that steer.
+    mutating func steer(_ direction: Int)
     mutating func step(dt: Double)
     func shapes() -> [GameShape]
 }
 
 extension MiniGame {
     public mutating func release() {}
+    public var steers: Bool { false }
+    public mutating func steer(_ direction: Int) {}
+}
+
+/// The arcade games' keys other than Space.
+public enum MiniGameKeys {
+    /// ← is -1, → is +1, anything else nil.
+    public static func steer(keyCode: UInt16) -> Int? {
+        switch keyCode {
+        case 123: -1
+        case 124: 1
+        default: nil
+        }
+    }
 }
 
 /// Small deterministic RNG so games are reproducible in tests.
