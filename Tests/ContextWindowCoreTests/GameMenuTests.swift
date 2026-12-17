@@ -21,8 +21,9 @@ import Testing
     do { let opened = hold.shouldOpen(at: 5 + TabHold.delay - 0.01); #expect(!opened) }
     do { let opened = hold.shouldOpen(at: 5.4); #expect(opened) }
     do { let opened = hold.shouldOpen(at: 6); #expect(!opened) }
-    // Letting go afterwards does nothing more: the list stays open.
-    do { let released = hold.release(at: 6); #expect(released == TabHold.Release.none) }
+    // Letting go plays the highlighted game, as ⌘Tab does; then nothing is down.
+    do { let released = hold.release(at: 6); #expect(released == .chooseFromMenu) }
+    do { let released = hold.release(at: 7); #expect(released == TabHold.Release.none) }
 }
 
 @Test func tabHeldPastTheDelayWithoutAFrameOpensOnRelease() {
@@ -36,6 +37,14 @@ import Testing
     hold.press(at: 0, backward: false)
     hold.press(at: 0.3, backward: true)
     do { let opened = hold.shouldOpen(at: TabHold.delay); #expect(opened) }
+}
+
+@Test func tabHoldCancelAfterTheListOpenedForgetsTheHold() {
+    var hold = TabHold()
+    hold.press(at: 0, backward: false)
+    do { let opened = hold.shouldOpen(at: 1); #expect(opened) }
+    hold.cancel()
+    do { let released = hold.release(at: 2); #expect(released == TabHold.Release.none) }
 }
 
 @Test func tabHoldCancel() {

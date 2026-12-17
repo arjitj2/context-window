@@ -291,6 +291,9 @@ final class GameView: NSView {
             switch tabHold.release(at: event.timestamp) {
             case .switchGame(let delta): switchGame(by: delta)
             case .openMenu: openMenu()
+            case .chooseFromMenu:
+                // Like ⌘Tab: letting go plays the highlighted game. Esc while holding already closed the list.
+                if let list = gameList { chooseFromMenu(list.highlighted) }
             case .none: break
             }
             needsDisplay = true
@@ -403,7 +406,7 @@ final class GameView: NSView {
     }
 
     /// The keys line while the list of games is open.
-    private static let menuKeyHints = [KeyHint("↑↓←→", "pick"), KeyHint("↩", "play"), KeyHint("esc", "close")]
+    private static let menuKeyHints = [KeyHint("↑↓←→", "pick"), KeyHint("let go of tab", "play"), KeyHint("esc", "close")]
 
     // MARK: Drawing
 

@@ -1,7 +1,8 @@
 import Foundation
 
-/// Tells a tap of Tab (switch to the next game) from a hold (open the list of games).
-/// Times are seconds on any one clock (the app uses system uptime, as `NSEvent.timestamp` does).
+/// Tells a tap of Tab (switch to the next game) from a hold (the list of games), the way ⌘Tab works:
+/// holding Tab opens the list, the arrows move in it while Tab stays down, and letting go of Tab plays the
+/// highlighted game. Times are seconds on any one clock (the app uses system uptime, as `NSEvent.timestamp` does).
 public struct TabHold: Sendable {
     /// How long Tab has to stay down before the list opens.
     public static let delay: TimeInterval = 0.35
@@ -9,42 +10,56 @@ public struct TabHold: Sendable {
     public enum Release: Equatable, Sendable {
         /// A tap: switch by this much (+1 next, -1 previous).
         case switchGame(Int)
-        /// Held long enough, but the list wasn't opened yet: open it now.
+        /// Held long enough, but the list wasn't opened yet: open it now (it stays open).
         case openMenu
-        /// Nothing to do: Tab wasn't down, or the hold already opened the list.
+        /// Let go while the hold had the list open: play the highlighted game (if the list is still open).
+        case chooseFromMenu
+        /// Nothing to do: Tab wasn't down.
         case none
     }
 
-    private var pressedAt: TimeInterval?
-    private var backward = false
+    private enum State: Sendable {
+        case idle
+        case pressed(at: TimeInterval, backward: Bool)
+        /// The hold opened the list and Tab is still down.
+        case holdingList
+    }
+
+    private var state = State.idle
 
     public init() {}
 
-    public var isDown: Bool { pressedAt != nil }
+    public var isDown: Bool {
+        if case .idle = state { return false }
+        return true
+    }
 
     /// Tab went down (⇧Tab: `backward`). A second press while it's down (key repeat) changes nothing.
     public mutating func press(at time: TimeInterval, backward: Bool) {
-        guard pressedAt == nil else { return }
-        pressedAt = time
-        self.backward = backward
+        guard case .idle = state else { return }
+        state = .pressed(at: time, backward: backward)
     }
 
-    /// True once, the first time it's asked after Tab has been down for `delay`; the press is used up then.
+    /// True once, the first time it's asked after Tab has been down for `delay`: open the list now.
     public mutating func shouldOpen(at time: TimeInterval) -> Bool {
-        guard let pressedAt, time - pressedAt >= Self.delay else { return false }
-        self.pressedAt = nil
+        guard case .pressed(let at, _) = state, time - at >= Self.delay else { return false }
+        state = .holdingList
         return true
     }
 
     public mutating func release(at time: TimeInterval) -> Release {
-        guard let pressedAt else { return .none }
-        self.pressedAt = nil
-        return time - pressedAt >= Self.delay ? .openMenu : .switchGame(backward ? -1 : 1)
+        defer { state = .idle }
+        switch state {
+        case .idle: return .none
+        case .holdingList: return .chooseFromMenu
+        case .pressed(let at, let backward):
+            return time - at >= Self.delay ? .openMenu : .switchGame(backward ? -1 : 1)
+        }
     }
 
     /// The panel lost the keyboard or left game mode: forget the press.
     public mutating func cancel() {
-        pressedAt = nil
+        state = .idle
     }
 }
 
