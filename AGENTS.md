@@ -16,6 +16,7 @@
 - Task agents run `swift test` (and `swift build`) before opening their pull request, put the test count in its description, and stop. They don't merge it. The coordinating session reviews it, re-runs `swift test` on the branch itself, merges, and starts the next task.
 - If `main` moved while you worked, rebase on `origin/main` and re-run the tests before opening or updating the pull request.
 - Keep a pull request to its task. Note anything else you spot in the pull request description instead of fixing it there.
+- Releases follow `docs/releasing.md` (`scripts/release.sh`). The version number lives only in `Resources/Info.plist`: `release.sh` sets it, and the site reads it when it builds. Never write a version number into the site or the docs by hand; after a release, check the site shows the new one.
 
 ## Building and testing in a worktree
 
