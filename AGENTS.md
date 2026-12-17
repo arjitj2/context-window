@@ -26,4 +26,19 @@
 
 ## Running the app
 
-- Don't launch, quit or replace the copy of Context Window you use day to day (no `open`, `pkill` or `killall` on it). To see a change running, start a temporary copy from your worktree (`.build/debug/ContextWindow`, or `--demo` for an isolated panel) and stop it by its PID. The app target has no tests, so a launch crash shows up only here: run it under `lldb` for the backtrace.
+The user runs a **daily copy** of Context Window from the main checkout: `~/repos/context-window/build/Context Window.app`. Only one full copy of Context Window can run at a time. Every copy shares the same `~/Library/Application Support/ContextWindow` (events, debug log, `bin/cw-hook`), the same hooks and the same ⌃⌥Space hotkey, and setting `HOME` doesn't separate them, because the app and `cw-hook` find the home folder from the user account.
+
+- **Without stopping anything:** `swift test`, `--demo` (an isolated panel) and `--demo-window` (setup windows drawn to a PNG) never touch the daily copy. Use them when they can show the change.
+- **To try a change for real** (hooks, Accessibility, focus, Enter), the daily copy has to make way for a **test copy**:
+  1. Ask the user first. Quitting their daily copy needs their OK in this conversation, every time.
+  2. Run `pgrep -fl "MacOS/ContextWindow"`. The path shows which copy is running: `~/repos/context-window/build/…` is the daily copy, and a path inside another worktree is **another agent's test copy**. Leave that one alone: tell the user, and wait or ask.
+  3. Build the test copy in your worktree with `scripts/build-app.sh`. It's signed with the Developer ID, so the Accessibility grant carries over. An ad-hoc signed copy can't read other apps' windows.
+  4. Stop the daily copy with `kill <pid>` (not `pkill` or `killall`, which would also stop other worktrees' test copies).
+  5. Start `<worktree>/build/Context Window.app/Contents/MacOS/ContextWindow` in the background and note its PID. Watch `~/Library/Application Support/ContextWindow/debug.log`.
+  6. To try a new build, stop the test copy by its PID, run `scripts/build-app.sh` again, and start it again.
+- **Handing back:** the daily copy runs again whenever no test needs the machine.
+  - If the change isn't merged yet, or won't be: stop your test copy by its PID and start the daily copy as it is, with `open ~/repos/context-window/build/Context\ Window.app`. Don't rebuild it.
+  - After a merge: stop your test copy, then in the main checkout pull `main`, build it (`scripts/build-app.sh`, or `scripts/release.sh` when releasing, which builds the same folder) and `open` it. Never rebuild `~/repos/context-window/build` while the daily copy is running: replacing it under a running copy breaks Sparkle updates.
+  - Before ending your turn or your task, check `pgrep -fl "MacOS/ContextWindow"` and leave the daily copy running, unless the user said to keep the test copy up.
+- **Several worktrees at once:** only one of them runs a test copy at a time. The others test with `swift test` and `--demo`, or wait. When your test is done, hand back to the daily copy rather than starting another worktree's build: that worktree's agent starts its own. Rebuilding the daily copy after merges is the coordinating session's job, not a task agent's.
+- The app target has no tests, so a launch crash shows up only when it runs: run it under `lldb` for the backtrace.
