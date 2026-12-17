@@ -343,7 +343,7 @@ final class GameView: NSView {
 
     private func menuKey(_ event: NSEvent) {
         guard var menu = gameList else { return }
-        switch GameMenu.action(keyCode: event.keyCode, shift: event.modifierFlags.contains(.shift)) {
+        switch GameMenu.action(keyCode: event.keyCode, shift: event.modifierFlags.contains(.shift), isRepeat: event.isARepeat) {
         case .move(let move):
             menu.move(move)
             self.gameList = menu

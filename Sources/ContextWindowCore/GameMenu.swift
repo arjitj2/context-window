@@ -107,9 +107,11 @@ public struct GameMenu: Equatable, Sendable {
         highlighted = index
     }
 
-    /// The menu's key map. Every other key does nothing while it's open.
-    public static func action(keyCode: UInt16, shift: Bool) -> GameMenuAction? {
-        switch keyCode {
+    /// The menu's key map. Every other key does nothing while it's open. A repeat of Tab (it's still held
+    /// down from opening the list) does nothing either: holding Tab only opens the list, and the arrows move in it.
+    public static func action(keyCode: UInt16, shift: Bool, isRepeat: Bool = false) -> GameMenuAction? {
+        if keyCode == 48, isRepeat { return nil }
+        return switch keyCode {
         case 123: .move(.left)
         case 124: .move(.right)
         case 125: .move(.down)

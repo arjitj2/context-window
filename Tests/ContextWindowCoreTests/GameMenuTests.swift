@@ -109,3 +109,11 @@ import Testing
     #expect(GameMenu.action(keyCode: 53, shift: false) == .close)
     #expect(GameMenu.action(keyCode: 0, shift: false) == nil)
 }
+
+@Test func menuIgnoresTabStillHeldFromOpeningIt() {
+    #expect(GameMenu.action(keyCode: 48, shift: false, isRepeat: true) == nil)
+    #expect(GameMenu.action(keyCode: 48, shift: true, isRepeat: true) == nil)
+    // A fresh Tab press, and held arrows, still move.
+    #expect(GameMenu.action(keyCode: 48, shift: false, isRepeat: false) == .move(.next))
+    #expect(GameMenu.action(keyCode: 125, shift: false, isRepeat: true) == .move(.down))
+}
