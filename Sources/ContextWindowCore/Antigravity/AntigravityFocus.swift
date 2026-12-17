@@ -16,14 +16,15 @@ public enum AntigravityFocus {
         if exact.count == 1 { return exact[0] }
         if exact.count > 1 { return nil }
         guard let stem = truncatedStem(title) else { return nil }
-        let matches = titles.filter { $0.value.hasPrefix(stem) && $0.value.count > stem.count }.map(\.key)
+        let matches = titles.filter { $0.value.hasPrefix(stem) }.map(\.key)
         return matches.count == 1 ? matches[0] : nil
     }
 
     /// The kept start of a title Antigravity cut short ("Review Notion Documentati..."), or nil if it wasn't cut.
     static func truncatedStem(_ title: String) -> String? {
         for suffix in ["...", "…"] where title.hasSuffix(suffix) {
-            let stem = String(title.dropLast(suffix.count))
+            // Antigravity sometimes leaves a space before the dots ("Setting Up Cloud Project ...").
+            let stem = String(title.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
             return stem.isEmpty ? nil : stem
         }
         return nil

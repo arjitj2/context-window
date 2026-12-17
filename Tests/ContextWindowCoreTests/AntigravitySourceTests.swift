@@ -184,6 +184,9 @@ private let titles = ["a": "Review Notion Documentation", "b": "Fix the build", 
     // a stem that fits two conversations is unknown, not a guess
     #expect(AntigravityFocus.conversation(windowTitle: "Review Notion Docume...", titles: titles) == nil)
     #expect(AntigravityFocus.conversation(windowTitle: "...", titles: titles) == nil)
+    // a space before the dots, and a cut title that is the whole title
+    #expect(AntigravityFocus.conversation(windowTitle: "Fix the bu ...", titles: titles) == "b")
+    #expect(AntigravityFocus.conversation(windowTitle: "Fix the build ...", titles: titles) == "b")
 }
 
 @Test func antigravityFocusAppScreensAndUnknown() {
