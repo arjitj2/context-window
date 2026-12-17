@@ -25,7 +25,8 @@ public struct AntigravityUIState: Equatable, Sendable {
     }
 
     public var rows: [Row] = []
-    /// The highlighted row's conversation. nil when no row is highlighted.
+    /// The open conversation: the highlighted row's, else the one in the page's address (shown even when
+    /// Antigravity's sidebar leaves it out). nil when neither shows one.
     public var openID: String?
     /// The open conversation shows "Waiting for user input" or a question to answer.
     public var openWaitingForInput = false
@@ -48,6 +49,9 @@ public enum AntigravityUIParser {
             let title = nodes[link].desc ?? nodes[link].title ?? ""
             state.rows.append(.init(id: id, title: title, status: status(nodes, row: row, title: title)))
             if classes(nodes[row]).isSuperset(of: openRowClasses) { state.openID = id }
+        }
+        if state.openID == nil {
+            state.openID = nodes.lazy.filter { $0.role == "AXWebArea" }.compactMap { conversationID($0.url) }.first
         }
         state.openWaitingForInput = nodes.contains {
             ($0.role == "AXStaticText" && ($0.value ?? "").hasPrefix("Waiting for user input"))
@@ -99,7 +103,8 @@ public enum AntigravityUIParser {
 
 /// Turns successive Antigravity UI states into events for conversations no hook reports: remote ones (they run
 /// in Google's cloud) and local ones while Antigravity isn't connected. A busy row must stay busy for
-/// `ClaudeUITracker.confirmDelay` before it counts; it's done once its row shows a time or the unread dot.
+/// `ClaudeUITracker.confirmDelay` before it counts; it's done once its row shows a time or the unread dot, even
+/// after the row was missing from the sidebar for a while.
 /// Needs you only when it's the open conversation and that shows a question waiting for your answer.
 public final class AntigravityUITracker {
     private struct Track {
@@ -138,8 +143,10 @@ public final class AntigravityUITracker {
             }
             tracks[row.id] = track
         }
+        // A working conversation missing from the sidebar stays tracked: Antigravity sometimes drops a project's rows
+        // for a while, and the conversation is done once its row shows a time again. Others are forgotten.
         let present = Set(state.rows.map(\.id))
-        tracks = tracks.filter { present.contains($0.key) && !hookedIDs.contains($0.key) }  // archived or hidden: drop quietly
+        tracks = tracks.filter { (present.contains($0.key) || $0.value.confirmed) && !hookedIDs.contains($0.key) }
         return out
     }
 }

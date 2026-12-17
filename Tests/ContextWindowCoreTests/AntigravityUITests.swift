@@ -155,12 +155,32 @@ private func signals(_ out: [(event: AgentEvent, info: ConversationInfo)]) -> [S
     #expect(signals(tracker.update(state([("local", .busy), ("remote", .busy)]), hookedIDs: ["local"], now: t0 + 3)) == ["remote:working"])
 }
 
-@Test func antigravityRowThatDisappearsIsDroppedQuietly() {
+@Test func antigravityWorkingRowMissingFromTheSidebarIsKept() {
     let tracker = AntigravityUITracker()
     _ = tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0)
     _ = tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0 + 3)
     #expect(tracker.update(state([]), hookedIDs: [], now: t0 + 4).isEmpty)
-    #expect(tracker.update(state([("r", .idle)]), hookedIDs: [], now: t0 + 5).isEmpty)  // forgotten: no done
+    #expect(signals(tracker.update(state([("r", .idle)]), hookedIDs: [], now: t0 + 60)) == ["r:done"])
+}
+
+@Test func antigravityUnconfirmedRowMissingFromTheSidebarIsForgotten() {
+    let tracker = AntigravityUITracker()
+    _ = tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0)
+    #expect(tracker.update(state([]), hookedIDs: [], now: t0 + 1).isEmpty)
+    #expect(tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0 + 2).isEmpty)  // its clock restarts
+    #expect(tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0 + 4).isEmpty)
+    #expect(signals(tracker.update(state([("r", .busy)]), hookedIDs: [], now: t0 + 5)) == ["r:working"])
+}
+
+@Test func antigravityOpenConversationFromThePageAddress() {
+    var nodes = window([row("c3", "Guide", .time("8d"))])
+    nodes.append(UINode(depth: 1, role: "AXWebArea", title: "Untitled Conversation - Antigravity",
+                        url: "http://127.0.0.1:51155/c/a1?project=p9"))
+    #expect(AntigravityUIParser.parse(nodes).openID == "a1")
+    // the highlighted row wins
+    var both = window([row("c3", "Guide", .time("8d"), open: true)])
+    both.append(UINode(depth: 1, role: "AXWebArea", url: "http://127.0.0.1:51155/c/a1"))
+    #expect(AntigravityUIParser.parse(both).openID == "c3")
 }
 
 @Test func antigravityFocusMatchesProjectTitles() {

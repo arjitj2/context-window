@@ -79,11 +79,12 @@ final class AgentMonitor {
         return claudeIndex.mostRecentlyFocusedLocalID()
     }
 
-    /// The conversation open in Antigravity: the highlighted row of its sidebar, read in the last 3 seconds; else
-    /// matched from its window title (read at most every 0.5 s), for when the sidebar is hidden.
+    /// The conversation open in Antigravity, from its page read in the last 3 seconds (the highlighted sidebar row or
+    /// the page's address); else matched from its window title (read at most every 0.5 s).
     func focusedAntigravity() -> String? {
-        if Date().timeIntervalSince(antigravityUIReadAt) < 3, !antigravityUIState.rows.isEmpty {
-            return antigravityUIState.openID ?? StayCheck.noThread
+        if Date().timeIntervalSince(antigravityUIReadAt) < 3 {
+            if let open = antigravityUIState.openID { return open }
+            if !antigravityUIState.rows.isEmpty { return StayCheck.noThread }
         }
         if Date().timeIntervalSince(antigravityFocusReadAt) < 0.5 { return lastAntigravityFocus }
         antigravityFocusReadAt = Date()
