@@ -1,4 +1,5 @@
 import { Games } from "./games";
+import { releaseNote } from "./release";
 import { DownloadButton, Footer, Mark, SourceButton, TopBar } from "./site-chrome";
 
 export default function Home() {
@@ -37,7 +38,7 @@ function Hero() {
               <DownloadButton />
               <SourceButton />
             </div>
-            <p className="cta-note">Version 1.0 · macOS 14 or later</p>
+            <p className="cta-note">{releaseNote}</p>
           </div>
         </div>
 
@@ -268,7 +269,7 @@ function Closing() {
         <DownloadButton />
         <SourceButton />
       </div>
-      <p className="cta-note">Version 1.0 · macOS 14 or later</p>
+      <p className="cta-note">{releaseNote}</p>
     </section>
   );
 }

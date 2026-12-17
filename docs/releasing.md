@@ -66,7 +66,7 @@ Releases are built on this Mac by `scripts/release.sh`. There is no hosted CI.
    git push origin main
    ```
 
-   Vercel deploys the site with the new appcast. Until then, installed copies don't see the update, while the Download button already serves the new DMG.
+   Vercel deploys the site with the new appcast. The site reads its version note ("Version 1.0.0 · macOS 14 or later") from `Resources/Info.plist` when it builds, so it shows the new version too. Until then, installed copies don't see the update, while the Download button already serves the new DMG.
 4. Check `https://contextwindow.arjit.me/appcast.xml` lists the new version and build, and `https://contextwindow.arjit.me/download` downloads the new DMG. Installs of the previous version see the update within a day, or at once with Settings ▸ Check for Updates….
 
 ### If a release fails after tagging
