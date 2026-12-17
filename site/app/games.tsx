@@ -50,6 +50,12 @@ const quick: Game[] = [
     image: "/games/flip.png",
     alt: "Flip: the player flipping between floor and ceiling past obstacles",
   },
+  {
+    name: "Railway Runners",
+    line: "Switch lanes past the trains, jump and roll, and take the ramps up to run the coin-lined roofs.",
+    image: "/games/railwayrunners.png",
+    alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [
@@ -89,14 +95,14 @@ export function Games() {
     <section className="section games" aria-labelledby="games-title">
       <header className="section-head">
         <h2 id="games-title">
-          Ten small games, <em>one key away.</em>
+          Eleven small games, <em>one key away.</em>
         </h2>
       </header>
 
       <div className="game-group">
         <div className="game-group-head">
           <h3>Quick games</h3>
-          <p>One key. A run lasts seconds.</p>
+          <p>A key or two. A run lasts seconds.</p>
         </div>
         <ul className="game-grid game-grid-quick">
           {quick.map((g) => (
