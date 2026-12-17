@@ -11,7 +11,7 @@ import ContextWindowGames
 /// an arcade game is written as a clip: one numbered PNG (`00000.png`, …) per step from `--from` to `--at`
 /// (`scripts/render-game-clips.sh`). The board games are set up
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
-/// opened with two flags, Chess with the piece to move picked up. Their files live in a temporary folder.
+/// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. Their files live in a temporary folder.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
     static func render(arguments: [String: String], tempDir: URL) -> String? {
@@ -25,10 +25,12 @@ enum GameStills {
         let sudoku = SudokuGame(store: SudokuStore(file: tempDir.appendingPathComponent("sudoku.json"))) { _ in }
         let minesweeper = MinesweeperGame(store: MinesweeperStore(file: tempDir.appendingPathComponent("minesweeper.json"))) { _ in }
         let chess = ChessGame(store: ChessStore(file: tempDir.appendingPathComponent("chess.json"))) { $0.first }
-        let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
+        let merge = MergeGame(store: MergeStore(file: tempDir.appendingPathComponent("merge.json")), seed: 1)
+        let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess),
+                                                       MergePanelBoard(merge)])
         gameView.forcePlaying = true
         guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", "Rails", SudokuGame.title, MinesweeperGame.title,
-                           ChessGame.title].first(where: { $0.lowercased() == name.lowercased() }),
+                           ChessGame.title, MergeGame.title].first(where: { $0.lowercased() == name.lowercased() }),
               gameView.show(title) else { return nil }
 
         // The panel at the current game's height with no status list under it; only the game is kept. It's made
@@ -51,6 +53,7 @@ enum GameStills {
         let now = Date()
         switch title {
         case SudokuGame.title: setUpSudoku(sudoku, now: now)
+        case MergeGame.title: setUpMerge(merge)
         case MinesweeperGame.title: setUpMinesweeper(minesweeper, now: now)
         case ChessGame.title:
             guard let url = Bundle.main.url(forResource: "chess-puzzles", withExtension: "txt"),
@@ -165,6 +168,14 @@ enum GameStills {
         }
         let bordering = field.mines.filter { neighbors($0).contains(where: board.isOpen) }.sorted()
         for mine in bordering.prefix(2) { game.click(cell: mine, flag: true, now: now) }
+    }
+
+    /// A game some way in: 90 slides, mostly down and left as a steady player keeps the big tiles in a corner.
+    private static func setUpMerge(_ game: MergeGame) {
+        let order: [MergeDirection] = [.down, .left, .down, .left, .right, .down, .left, .up]
+        for n in 0..<90 where !game.isOver {
+            game.handle(.slide(order[n % order.count]))
+        }
     }
 
     /// The first easy puzzle, after the opponent's opening move, with the piece to move picked up.

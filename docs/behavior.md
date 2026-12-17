@@ -72,8 +72,8 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 
 | Key | When | What it does |
 |---|---|---|
-| **Space** | Game showing, you haven't typed since it appeared, the message box is empty | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays, apart from ←/→ on Rails. On Sudoku, Minesweeper and Chess it only takes the keyboard. |
-| **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Rails, Sudoku, Minesweeper, Chess). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper and Chess are always kept as you left them. |
+| **Space** | Game showing, you haven't typed since it appeared, the message box is empty | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays, apart from ←/→ on Rails. On Sudoku, Minesweeper, Chess and Merge it only takes the keyboard. |
+| **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Rails, Sudoku, Minesweeper, Chess, Merge). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper, Chess and Merge are always kept as you left them. |
 | **← / →** | The panel has the keyboard, on Rails | Moves one track left / right. Holding an arrow moves one track; a paused run waits for Space |
 | **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
 | **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |
@@ -81,11 +81,11 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 | **Click ×** | Any time | The same as Esc, keyboard or not |
 | **⌃⌥Space** | Any time | Shows the game, or hands the keyboard back if you're playing |
 
-The arrow keys do nothing in the other arcade games, and ↑/↓ do nothing on Rails; the arrows move the cursor on Sudoku, Minesweeper and Chess. Tab, ⇧Tab, `[`, `]`, ↩ and Esc are panel keys on every game, the board games included. `[` and `]` match the typed character, so they work on any keyboard layout.
+The arrow keys do nothing in the other arcade games, and ↑/↓ do nothing on Rails; the arrows move the cursor on Sudoku, Minesweeper and Chess, and slide the tiles on Merge. Tab, ⇧Tab, `[`, `]`, ↩ and Esc are panel keys on every game, the board games included. `[` and `]` match the typed character, so they work on any keyboard layout.
 
 Game mode has two key lines:
 
-- **The game's keys line**, centered right under the game, belongs to the current game: "space jump · hold to float" (Runner), "space drop" (Stacker), "space flap" (Flap), "space hold to rise" (Cave), "space reverse" (Orbit), "space stop" (Meter), "space flip" (Flip), "←→ track   space jump" (Rails), "↑↓←→ move  1-9 fill  ⇧1-9 note  ⌘Z undo  ? hint" (Sudoku, playing, with two spaces between keys so it fits; a hint replaces it, see Sudoku), "1-3 start a puzzle" (Sudoku's level picker), "↑↓←→ move   x open   z flag" (Minesweeper, playing), "1-3 start a board" (Minesweeper's level picker, also after a mine), "↑↓←→ move  x pick/place  ? hint  1-3 level" (Chess, playing, with two spaces between keys so it fits; a hint replaces it, see Chess), "1-3 start a puzzle" (Chess's level picker) or "x next puzzle  1-3 level" (Chess, solved).
+- **The game's keys line**, centered right under the game, belongs to the current game: "space jump · hold to float" (Runner), "space drop" (Stacker), "space flap" (Flap), "space hold to rise" (Cave), "space reverse" (Orbit), "space stop" (Meter), "space flip" (Flip), "←→ track   space jump" (Rails), "↑↓←→ move  1-9 fill  ⇧1-9 note  ⌘Z undo  ? hint" (Sudoku, playing, with two spaces between keys so it fits; a hint replaces it, see Sudoku), "1-3 start a puzzle" (Sudoku's level picker), "↑↓←→ move   x open   z flag" (Minesweeper, playing), "1-3 start a board" (Minesweeper's level picker, also after a mine), "↑↓←→ move  x pick/place  ? hint  1-3 level" (Chess, playing, with two spaces between keys so it fits; a hint replaces it, see Chess), "1-3 start a puzzle" (Chess's level picker) "x next puzzle  1-3 level" (Chess, solved), "↑↓←→ slide   ⌘Z undo   ⌘N new game" (Merge, playing) or "x new game   ⌘Z undo" (Merge, no moves left).
 - **The panel keys line**, at the bottom under the status list, is the same for every game and changes only with focus: "space play/focus" before the panel has the keyboard, and "tab game   [ ] scroll   ↩ go   esc hide" once it does.
 
 **In glance mode** no bare key is ever taken, because in a browser Space and the arrows scroll the page.
@@ -136,9 +136,9 @@ Holding ⌥ while opening the menu adds **Probe Claude** and **Probe Codex** (90
 
 The panel is a dark, see-through card: what's behind it shows through blurred, under a dark tint that keeps the card dark and its text readable over light windows as well as dark ones.
 
-In game mode the panel reads, top to bottom: the game's title on the left with its status on the right (score · best for the arcade games), the game, the game's keys line, a thin divider, the status list, and the panel keys line. The panel is taller while a board game (Sudoku, Minesweeper or Chess) is up, to fit its board, and grows from the edge nearest its corner (also when you've dragged it somewhere else).
+In game mode the panel reads, top to bottom: the game's title on the left with its status on the right (score · best for the arcade games), the game, the game's keys line, a thin divider, the status list, and the panel keys line. The panel is taller while a board game (Sudoku, Minesweeper, Chess or Merge) is up, to fit its board, and grows from the edge nearest its corner (also when you've dragged it somewhere else).
 
-The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Rails → Sudoku → Minesweeper → Chess, wrapping around. The first eight are arcade games, over within one wait. Sudoku, Minesweeper and Chess are board games, played a few moves per wait: the next wait opens on the same board. All three take the keyboard the same way, dim under "Space to play" until the panel has it, take mouse clicks (the first click on a dimmed board only takes the keyboard, so it never plays a move), and confirm ⌘N before abandoning a board; Sudoku and Minesweeper keep their time only while you play.
+The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Rails → Sudoku → Minesweeper → Chess → Merge, wrapping around. The first eight are arcade games, over within one wait. Sudoku, Minesweeper, Chess and Merge are board games, played a few moves per wait: the next wait opens on the same board. All four take the keyboard the same way, dim under "Space to play" until the panel has it (a click on the dimmed board takes the keyboard and never plays a move), and confirm ⌘N before abandoning a board. Sudoku, Minesweeper and Chess also take mouse clicks once the panel has the keyboard; Sudoku and Minesweeper keep their time only while you play.
 
 Each arcade game waits for your first key, and a key after game over restarts at once. Switching games keeps each run paused where you left it; the first Space after coming back only continues it. A paused run is kept until you quit Context Window.
 
@@ -295,6 +295,21 @@ After your last move the header reads "solved" (in green) and the final position
 
 **The level picker** shows the first time and after giving up: "Next puzzle?", then one row per level, e.g. "2  medium  12 · 8 first try · streak 3", or "1  easy     0 played". The header reads the total played.
 
+### Merge
+
+A 4×4 board of numbered tiles. The arrows slide every tile as far as it goes that way; two equal tiles that meet merge into one tile of their sum (2 + 2 → 4, 4 + 4 → 8, …), each tile at most once per slide, the pair nearest the wall first. Every slide that moves something adds a new tile, a 2 (9 times in 10) or a 4, on a random empty cell; a slide that moves nothing does nothing. The score is the sum of every tile made by a merge. The game goes on past 2048 and ends only when no slide moves anything. Tiles are grey up to 4, then each doubling gets the next colour, ending in gold at 2048. Until the panel has the keyboard, the board is dimmed under "Space to play"; a click on it takes the keyboard, and Merge never acts on a click. There's no timer.
+
+The header reads "Merge" on the left and "1,240 · best 5,312" on the right: this game's score and the best score of any game, this one included.
+
+| Key | What it does |
+|---|---|
+| **↑ ↓ ← →** | Slide the tiles |
+| **⌘Z** | Undo the last slide (one step), also once no moves are left |
+| **⌘N** | A new game at once if no slide has been made yet or no moves are left. Otherwise the header turns amber: "Abandon this game? ⌘N again to confirm", and the board dims. ⌘N again starts a new game; any other key cancels and does nothing else, and a panel key, hiding the panel or switching games cancels it too |
+| **x** | Once no moves are left: a new game |
+
+**No moves left.** The board dims under "No moves left · x new game", and the game counts as finished.
+
 ## Which conversations it sees
 
 | | Supported | How it knows what's happening |
@@ -353,6 +368,7 @@ Everything stays on your Mac (the only thing it fetches from the internet is the
 - `sudoku.json`: the Sudoku puzzle in progress (clues, solution, entries, pencil marks, level, time and the last 200 moves; not hints), the ready-made next puzzle for each level, and solved counts and best times per level. Every move is saved at once; the running time is saved every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `sudoku.json.bad` and Sudoku starts fresh. Deleting the file resets Sudoku.
 - `minesweeper.json`: the Minesweeper board in progress (its mines, the marked start cell, open cells, flags, cursor and time), the ready-made next board for each level, and boards played, won and the best time per level. Every move is saved at once; the running time every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `minesweeper.json.bad` and Minesweeper starts fresh. Deleting the file resets Minesweeper.
 - `chess.json`: the chess puzzle in progress (the puzzle, the moves made, whether it was missed or hinted, and the cursor; not the hint itself), the puzzles played per level since its pool last started over, and played, solved-first-try, streak and best-streak counts per level. Every move is saved at once, and again when Context Window quits. A file that can't be read, or whose moves don't replay on its puzzle, is moved aside to `chess.json.bad` and Chess starts fresh. Deleting the file resets Chess.
+- `merge.json`: the Merge game in progress, the board before its last slide (for undo), the best score, games finished and the highest tile ever made. Every slide is saved at once. A file that can't be read, or holds a tile that isn't a power of two, is moved aside to `merge.json.bad` and Merge starts fresh. Deleting the file resets Merge.
 - `debug.log`: one line per change in what Context Window sees and decides, with thread titles shortened. It resets past 512 KB.
 - `config.json`: your settings, if you've edited them.
 
