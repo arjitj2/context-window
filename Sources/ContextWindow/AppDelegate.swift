@@ -71,9 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             editShortcut: { [weak self] in self?.showShortcut() },
             openAtLogin: { Self.openAtLoginState },
             toggleOpenAtLogin: { Self.toggleOpenAtLogin() },
-            isConnected: { [weak self] in self?.isConnected ?? false },
-            connect: { [weak self] in self?.showConnect() },
-            disconnect: { [weak self] in self?.disconnect() },
+            isConnected: { [weak self] setup in self?.isConnected(setup) ?? false },
+            connect: { [weak self] setup in self?.showConnect(setup) },
+            disconnect: { [weak self] setup in self?.disconnect(setup) },
             cloudEnabled: { [weak self] in self?.claudeUI?.isTrusted ?? false },
             enableCloud: { [weak self] in self?.enableCloud() },
             editConfig: { [weak self] in self?.editConfig() },
@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let defaults = UserDefaults.standard
         if Welcome.shouldShow(welcomeShown: defaults.bool(forKey: Self.welcomeShownKey),
-                              connectDeclined: defaults.bool(forKey: Self.connectDismissedKey), connected: isConnected) {
+                              connectDeclined: defaults.bool(forKey: Self.connectDismissedKey), connected: isConnected(.claudeCode)) {
             showWelcome()
         } else if !(claudeUI?.isTrusted ?? true), !UserDefaults.standard.bool(forKey: Self.cloudPromptShownKey) {
             UserDefaults.standard.set(true, forKey: Self.cloudPromptShownKey)
@@ -234,26 +234,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let needsClaudeFocus = queue.conversations.keys.contains { $0.agent == .claude }
         let claudeFocus = needsClaudeFocus ? monitor.focusedClaudeSession() : nil
         let codexFocus = monitor.focusedCodexThread
+        let antigravityFocus = frontmost == DeepLinker.bundleID(for: .antigravity) ? monitor.focusedAntigravity() : nil
 
         // Switched to another thread in the agent's app: they're working, get out of the way.
         if mode == .game, !hidden, !focus.isPlaying,
            StayCheck.switchedAway(in: queue, frontmostBundleID: frontmost, focusedClaudeSession: claudeFocus,
-                                  focusedCodexThread: codexFocus) {
+                                  focusedCodexThread: codexFocus, focusedAntigravity: antigravityFocus) {
             policy.hide()
             panel.slideOut()
-            DebugLog.write("hidden: switched to another thread [front=\(frontmost ?? "?") claude=\(claudeFocus ?? "-") codex=\(codexFocus?.prefix(30) ?? "-")]")
+            DebugLog.write("hidden: switched to another thread [front=\(frontmost ?? "?") claude=\(claudeFocus ?? "-") codex=\(codexFocus?.prefix(30) ?? "-") antigravity=\(antigravityFocus?.prefix(36) ?? "-")]")
             return
         }
 
-        // Ready conversations the user is already reading in Claude Desktop or Codex leave the queue.
+        // Ready conversations the user is already reading in Claude Desktop, Codex or Antigravity leave the queue.
         for id in StayCheck.seen(in: queue, frontmostBundleID: frontmost, focusedClaudeSession: claudeFocus,
-                                 focusedCodexThread: codexFocus, panelVisible: !hidden) {
+                                 focusedCodexThread: codexFocus, focusedAntigravity: antigravityFocus, panelVisible: !hidden) {
             monitor.markOpened(id)
         }
 
         // The game is offered only on the busy thread itself.
         let onThread: (ConversationID) -> Bool = { id in
-            StayCheck.isStaying(id, frontmostBundleID: frontmost, focusedClaudeSession: claudeFocus, focusedCodexThread: codexFocus)
+            StayCheck.isStaying(id, frontmostBundleID: frontmost, focusedClaudeSession: claudeFocus, focusedCodexThread: codexFocus,
+                                focusedAntigravity: antigravityFocus)
         }
         if let here = monitor.queue.conversations.values.first(where: { $0.state == .working && onThread($0.id) }) {
             if waitingOn != here.id {
@@ -513,13 +515,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Connect & config
 
-    private var isConnected: Bool {
-        ClaudeHookInstaller.isInstalled(try? Data(contentsOf: paths.claudeSettings))
+    private func isConnected(_ setup: HookSetup) -> Bool {
+        setup.isConnected(paths: paths)
     }
 
-    private func showConnect(over parent: NSWindow? = nil, then: (() -> Void)? = nil) {
-        let window = ConnectWindow(paths: paths) { [weak self] connected in
-            if !connected { UserDefaults.standard.set(true, forKey: Self.connectDismissedKey) }
+    private func showConnect(_ setup: HookSetup, over parent: NSWindow? = nil, then: (() -> Void)? = nil) {
+        let window = ConnectWindow(paths: paths, setup: setup) { [weak self] connected in
+            if !connected, setup == .claudeCode { UserDefaults.standard.set(true, forKey: Self.connectDismissedKey) }
+            DebugLog.write("connect \(setup.rawValue): \(connected ? "connected" : "cancelled")")
             self?.connectWindow = nil
             self?.refresh()
             then?()
@@ -534,7 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(true, forKey: Self.cloudPromptShownKey)
         let window = WelcomeWindow(actions: .init(
             facts: { [weak self] in self?.setupFacts ?? SetupFacts(claudeFound: false, connected: false, codexFound: false, cloudOn: false) },
-            connect: { [weak self] parent, done in self?.showConnect(over: parent, then: done) },
+            connect: { [weak self] setup, parent, done in self?.showConnect(setup, over: parent, then: done) },
             turnOnCloud: { [weak self] in self?.enableCloud() },
             openAtLoginIsOn: { SMAppService.mainApp.status == .enabled },
             setOpenAtLogin: { Self.toggleOpenAtLogin() },
@@ -549,14 +552,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let files = FileManager.default
         return SetupFacts(
             claudeFound: files.fileExists(atPath: paths.claudeDir.path) || files.fileExists(atPath: paths.claudeAppSupport.path),
-            connected: isConnected,
+            connected: isConnected(.claudeCode),
             codexFound: files.fileExists(atPath: paths.codexDir.path),
-            cloudOn: claudeUI?.isTrusted ?? false)
+            cloudOn: claudeUI?.isTrusted ?? false,
+            antigravityFound: files.fileExists(atPath: paths.antigravityDir.path),
+            antigravityConnected: isConnected(.antigravity))
     }
 
-    private func disconnect() {
+    private func disconnect(_ setup: HookSetup) {
         do {
-            try ConnectWindow.disconnect(paths: paths)
+            try ConnectWindow.disconnect(setup, paths: paths)
         } catch {
             NSAlert(error: error).runModal()
         }
@@ -572,7 +577,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshHookBinary() {
         guard let bundled = bundledHookBinary else { return }
         do {
-            if try HookRefresh.refreshIfStale(connected: isConnected, bundled: bundled, installed: paths.hookBinary) {
+            let connected = HookSetup.allCases.contains { isConnected($0) }
+            if try HookRefresh.refreshIfStale(connected: connected, bundled: bundled, installed: paths.hookBinary) {
                 DebugLog.write("hook: refreshed bin/cw-hook from the app")
             }
         } catch {

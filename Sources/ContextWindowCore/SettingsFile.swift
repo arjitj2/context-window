@@ -1,6 +1,6 @@
 import Foundation
 
-/// Careful reads and writes of ~/.claude/settings.json.
+/// Careful reads and writes of the agents' hook files (~/.claude/settings.json, ~/.gemini/config/hooks.json).
 public enum SettingsFile {
     /// nil when the file doesn't exist. Throws when it exists but can't be read, so it's never
     /// mistaken for "missing" and overwritten.

@@ -19,9 +19,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         /// .on when registered, .mixed while macOS waits for approval in Login Items, .off otherwise.
         var openAtLogin: () -> NSControl.StateValue
         var toggleOpenAtLogin: () -> Void
-        var isConnected: () -> Bool
-        var connect: () -> Void
-        var disconnect: () -> Void
+        var isConnected: (HookSetup) -> Bool
+        var connect: (HookSetup) -> Void
+        var disconnect: (HookSetup) -> Void
         var cloudEnabled: () -> Bool
         var enableCloud: () -> Void
         var editConfig: () -> Void
@@ -155,8 +155,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if login.state == .mixed { login.title = "Open at login (needs approval in Login Items)" }
         menu.addItem(login)
         menu.addItem(.separator())
-        menu.addItem(actions.isConnected() ? entry("Disconnect from Claude Code", #selector(disconnect))
-                                           : entry("Connect to Claude Code…", #selector(connect)))
+        for setup in HookSetup.allCases {
+            let item = actions.isConnected(setup) ? entry("Disconnect from \(setup.name)", #selector(disconnect(_:)))
+                                                  : entry("Connect to \(setup.name)…", #selector(connect(_:)))
+            item.representedObject = setup.rawValue
+            menu.addItem(item)
+        }
         if actions.cloudEnabled() {
             let cloud = NSMenuItem(title: "Cloud threads", action: nil, keyEquivalent: "")
             cloud.state = .on
@@ -226,8 +230,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         actions.setGlance(setting)
     }
     @objc private func toggleOpenAtLogin() { actions.toggleOpenAtLogin() }
-    @objc private func connect() { actions.connect() }
-    @objc private func disconnect() { actions.disconnect() }
+    @objc private func connect(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let setup = HookSetup(rawValue: raw) else { return }
+        actions.connect(setup)
+    }
+    @objc private func disconnect(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let setup = HookSetup(rawValue: raw) else { return }
+        actions.disconnect(setup)
+    }
     @objc private func enableCloud() { actions.enableCloud() }
     @objc private func editConfig() { actions.editConfig() }
     @objc private func showDebugLog() { actions.showDebugLog() }

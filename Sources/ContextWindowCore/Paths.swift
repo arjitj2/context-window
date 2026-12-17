@@ -29,4 +29,10 @@ public struct Paths: Sendable {
     public var codexSessionsDir: URL { home.appendingPathComponent(".codex/sessions") }
     public var codexSessionIndex: URL { home.appendingPathComponent(".codex/session_index.jsonl") }
     public var claudeMainLog: URL { home.appendingPathComponent("Library/Logs/Claude/main.log") }
+    /// Antigravity (the desktop app) keeps its data in ~/.gemini/antigravity; its CLI and IDE use sibling folders.
+    public var antigravityDir: URL { home.appendingPathComponent(".gemini/antigravity") }
+    public var antigravitySummaries: URL { antigravityDir.appendingPathComponent("conversation_summaries.db") }
+    public var antigravityConversationsDir: URL { antigravityDir.appendingPathComponent("conversations") }
+    /// Antigravity's global lifecycle hooks, shared by the desktop app, its CLI and its IDE.
+    public var antigravityHooks: URL { home.appendingPathComponent(".gemini/config/hooks.json") }
 }

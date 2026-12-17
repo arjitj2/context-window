@@ -16,6 +16,7 @@ public struct ClaudeHookEvent: Equatable, Sendable {
 
     public static func parse(line: String) -> ClaudeHookEvent? {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              (object["agent"] as? String ?? "claude") == "claude",
               let payload = object["payload"] as? [String: Any],
               let session = payload["session_id"] as? String,
               let name = payload["hook_event_name"] as? String,

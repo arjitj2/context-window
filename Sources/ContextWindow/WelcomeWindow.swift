@@ -1,13 +1,13 @@
 import AppKit
 import ContextWindowCore
 
-/// The first-launch window: what Context Window is, one row per part of the setup (Claude Code, Codex, cloud
-/// threads) with its status and button, and Open at login. `Welcome` decides when it appears and what the rows say.
+/// The first-launch window: what Context Window is, one row per part of the setup (Claude Code, Codex,
+/// Antigravity where it's used, cloud threads) with its status and button, and Open at login. `Welcome` decides when it appears and what the rows say.
 final class WelcomeWindow: NSWindowController, NSWindowDelegate {
     struct Actions {
         var facts: () -> SetupFacts
-        /// Opens Connect as a sheet on the given window; calls back when it closes.
-        var connect: (NSWindow, @escaping () -> Void) -> Void
+        /// Opens Connect for an agent as a sheet on the given window; calls back when it closes.
+        var connect: (HookSetup, NSWindow, @escaping () -> Void) -> Void
         var turnOnCloud: () -> Void
         var openAtLoginIsOn: () -> Bool
         var setOpenAtLogin: () -> Void
@@ -165,7 +165,10 @@ final class WelcomeWindow: NSWindowController, NSWindowDelegate {
         switch sender.identifier?.rawValue {
         case "\(SetupRow.Kind.claude)":
             guard let window else { return }
-            actions.connect(window) { [weak self] in self?.refreshRows() }
+            actions.connect(.claudeCode, window) { [weak self] in self?.refreshRows() }
+        case "\(SetupRow.Kind.antigravity)":
+            guard let window else { return }
+            actions.connect(.antigravity, window) { [weak self] in self?.refreshRows() }
         case "\(SetupRow.Kind.cloud)":
             actions.turnOnCloud()
             refreshRows()

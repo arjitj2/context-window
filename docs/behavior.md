@@ -10,8 +10,8 @@ When you send a prompt to a coding agent and wait, Context Window keeps you in y
 
 | You're… | Context Window shows |
 |---|---|
-| on a busy Claude or Codex thread | **Game mode**: a small game, with the status list under it |
-| on a *different* Claude or Codex thread, including a new, empty one | nothing, since you're doing useful work there |
+| on a busy Claude, Codex or Antigravity thread | **Game mode**: a small game, with the status list under it |
+| on a *different* Claude, Codex or Antigravity thread, including a new, empty one | nothing, since you're doing useful work there |
 | in any other app (a browser, Slack, Messages, your editor…) | **Glance mode**: the status list alone, no game |
 
 "The app you're in" is the one macOS reports in front. When macOS reports none (or only its login window, as it sometimes does for a while after an app launches), the app owning the topmost window counts instead.
@@ -30,7 +30,7 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 
 - **The thread finishes.** It stays about 2 seconds, long enough to see the ✓ in the list, then slides away.
 - **You type while it's showing.** It hides, and comes back once you've been quiet for 4 seconds if the thread is still working.
-- **You switch to another thread** in Claude or Codex.
+- **You switch to another thread** in Claude, Codex or Antigravity.
 - **You switch to another app.** Glance mode takes over.
 - **You press Esc** in the game, or click **×**. That means "not this turn": it stays away until you send that thread its next prompt, even if you leave and come back.
 - **You press Enter** to go back to a conversation.
@@ -43,7 +43,7 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 
 **The rule:** in any other app, while a thread is working, done or needs you, the list is up whenever you're not typing.
 
-**It appears** about 4 seconds after you switch to any app other than Claude or Codex, when at least one thread is working, done, or needs you, and you haven't typed for 4 seconds. With nothing working or ready, nothing shows.
+**It appears** about 4 seconds after you switch to any app other than Claude, Codex or Antigravity, when at least one thread is working, done, or needs you, and you haven't typed for 4 seconds. With nothing working or ready, nothing shows.
 
 **Settings ▸ Glance in other apps** sets when it may appear:
 
@@ -51,7 +51,7 @@ The panel appears in a corner and never takes the keyboard on its own. Drag it b
 - **Only when something's ready**: not while threads are only working. It appears once a thread is done or needs you, at once if you've been in the other app at least 4 seconds, and still not while you're typing.
 - **Off**: never on its own.
 
-Whatever the setting, ⌃⌥Space shows it, and it stays until you dismiss it or go back to Claude or Codex.
+Whatever the setting, ⌃⌥Space shows it, and it stays until you dismiss it or go back to Claude, Codex or Antigravity.
 
 **It shows** the status list (below), plus a line on top whenever something is ready for you:
 
@@ -62,8 +62,8 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 **It goes away** when:
 
 - **You type in that app.** It hides, and comes back once you've been quiet for 4 seconds, as the game does. Shortcuts with ⌘ or ⌃ don't count as typing.
-- **You press Esc** while it's focused, or click **×**: hidden until you switch to another app, a thread newly finishes or needs you, or you go back to Claude or Codex.
-- **You go back to Claude or Codex.** Game mode, or nothing, takes over.
+- **You press Esc** while it's focused, or click **×**: hidden until you switch to another app, a thread newly finishes or needs you, or you go back to Claude, Codex or Antigravity.
+- **You go back to Claude, Codex or Antigravity.** Game mode, or nothing, takes over.
 - **Nothing is working or ready anymore.**
 
 ## Keys
@@ -117,7 +117,7 @@ The time on each row is how long it has been in that state: working for, done fo
 
 The list scrolls to keep the selected row visible. Your pick resets to the default whenever the panel hides.
 
-A ready conversation leaves the list when you open it from Context Window (Enter or a click), or when you're on it yourself in Claude or Codex once the panel is gone (after Esc, or once it slides away). A conversation that has shown no activity for 10 minutes is dropped from "working"; one waiting on a background agent gets an hour from the agent's launch, since the agent works out of the thread's sight.
+A ready conversation leaves the list when you open it from Context Window (Enter or a click), or when you're on it yourself in its agent's app once the panel is gone (after Esc, or once it slides away). A conversation that has shown no activity for 10 minutes is dropped from "working"; one waiting on a background agent gets an hour from the agent's launch, since the agent works out of the thread's sight.
 
 The menu bar icon is a small window outline with its bottom-right corner filled in: the panel in its screen corner. It follows the menu bar's light or dark appearance. When conversations are ready, their count appears beside it; with none ready it's the icon alone. Its menu:
 
@@ -299,17 +299,20 @@ After your last move the header reads "solved" (in green) and the final position
 | **Claude Desktop, cloud threads** | Yes, with cloud threads turned on | Claude's sidebar status ("Running", "Unread response"), read through macOS Accessibility, plus the open thread's screen. "Running" must hold for 3 seconds before it counts. The open thread's screen counts only once Context Window knows which sidebar row it is, so every cloud thread has exactly one row. |
 | **Codex Desktop, local threads** | Yes | Codex's session logs on your Mac. Subagents a thread spawns are part of that thread's turn and don't get rows of their own. |
 | **Codex cloud tasks** | Yes, with cloud threads turned on | Codex's sidebar "Working" status, read through macOS Accessibility. "Working" must hold for 3 seconds before it counts, and a task is done when its row stays but "Working" is gone. |
-| Claude Code / Codex in a terminal | No | Ignored on purpose |
+| **Antigravity desktop app, local conversations** | Yes, once connected | Antigravity hooks on your Mac (a turn starts, a model call, a tool step finishes, the turn stops), plus the conversation's own database in `~/.gemini/antigravity/conversations/` for a step waiting on your approval, checked once a second while a turn runs. Titles come from Antigravity's `conversation_summaries.db`. Subagents another conversation started don't get rows of their own. Before Antigravity is connected, local conversations are seen the way remote ones are. |
+| **Antigravity remote conversations** | Yes, with cloud threads turned on | Antigravity's sidebar, read through macOS Accessibility. A row normally shows how long ago it last ran; a row showing neither that nor the unread dot is busy, and must stay busy for 3 seconds before it counts as working. It's done once it shows a time or the unread dot again. The open conversation needs you while it shows "Waiting for user input" or a question to answer. Antigravity sometimes leaves a project's rows out of its sidebar for a while; a working conversation stays working through that, until its row shows a time again. |
+| Claude Code / Codex in a terminal, Antigravity's CLI and IDE | No | Ignored on purpose |
 
 **Background agents.** A thread that's waiting on a background agent it started is still working, even after its own turn has ended: waiting on the agent is waiting on the thread. It counts as done only once every background agent it started has finished and the thread has ended the turn that picks up their results. Needs you still comes first: a thread asking for your approval or input needs you whether or not a background agent is running.
 
 - **Claude local threads:** the thread's transcript records each background agent it launches, and the notice Claude Code queues when one finishes.
 - **Claude cloud threads:** Claude's sidebar stops saying "Running" when the main turn ends, so the background agent shows only in the thread itself, as a "… running" step. While you have that thread open, the step keeps it working; elsewhere, it reads as done until the main agent picks up again.
 - **Codex:** a thread's turn stays open while the subagents it spawns work, so the turn itself covers the wait.
+- **Antigravity:** when a turn stops while Antigravity reports background tasks still running, the conversation stays working until a later stop with nothing left running. Like any working conversation, it's dropped after 10 minutes with no activity in its transcript.
 
-Both modes behave the same for every supported kind of conversation; only the way Context Window learns about them differs. Which Claude thread you're looking at comes from Claude Desktop's own log, for local and cloud threads alike. Which Codex thread you're looking at comes from the Codex window's title.
+Both modes behave the same for every supported kind of conversation; only the way Context Window learns about them differs. Which Claude thread you're looking at comes from Claude Desktop's own log, for local and cloud threads alike. Which Codex thread you're looking at comes from the Codex window's title. Which Antigravity conversation you're looking at comes from Antigravity's page, read through macOS Accessibility: the highlighted row in its sidebar, or the conversation in the page's address. When neither shows one, it comes from the window's title, which shows the open conversation's title (and its project's), cut to about 25 characters; a title that matches no known conversation, or more than one, counts as unknown, and then Antigravity in front is enough to count as being on its busy conversation. Without the Accessibility permission it's always unknown.
 
-Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, and any Claude thread whose id isn't known, are opened by clicking their row in the app's sidebar.
+Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, and any Claude thread whose id isn't known, are opened by clicking their row in the app's sidebar. Antigravity has no link to a conversation, so Enter clicks its row in Antigravity's sidebar; without the Accessibility permission, or with the sidebar hidden, it brings Antigravity to the front and leaves you to pick the conversation there.
 
 **Known gaps:**
 - For Claude cloud threads and Codex cloud tasks, the sidebar's "needs you" label hasn't been seen yet, so a cloud approval prompt may show as working.
@@ -317,24 +320,31 @@ Enter opens Claude threads and local Codex threads by link. Codex cloud tasks, a
 - Codex cloud tasks are known by their title. When Codex renames a task mid-run, it briefly appears under both names, and the old name is dropped without counting as done.
 - Cloud threads and tasks are only seen while their app is running, and only those listed in its sidebar.
 - A Claude cloud thread waiting on a background agent counts as working only while it's the open thread (see **Background agents** above).
+- Antigravity's approval wait is read from its conversation database, whose layout Antigravity doesn't document. If a version changes it, a step waiting on your approval shows as working.
+- Antigravity shows no "writing to you" signal, so the game may appear while Antigravity is writing its answer.
+- A remote Antigravity conversation asking you something shows a bell in Antigravity's sidebar, which Accessibility can't read, so it counts as working until you open it.
+- Antigravity's sidebar lists only some conversations (its recent ones in each project), and remote conversations are seen only while Antigravity is running and showing its sidebar.
+- A new Antigravity conversation has no title for its first few seconds, until Antigravity summarizes it; its row shows its working folder's name meanwhile, and its window title can't be matched yet.
 
 ## Setup and permissions
 
 - **Welcome** (first launch only): a window with the app's icon, a line on what it does, and one row per part of the setup, each with a status mark and a button:
   - **Claude Code**, with **Connect…** until it's connected. When neither `~/.claude` nor Claude's own Application Support folder exists, the row says Claude doesn't seem to be set up and that a Codex-only user can skip it.
   - **Codex**, always ready: nothing to set up. When `~/.codex` exists, the row adds that a Codex-only user can skip Claude Code.
+  - **Antigravity**, only when `~/.gemini/antigravity` exists, with **Connect…** until it's connected.
   - **Cloud threads (optional)**, with **Turn On…** (the same as the Settings item) until Accessibility is granted.
 
   Under the rows, **Open Context Window at login** is checked; **Done** registers the login item when it's checked (as Settings ▸ Open at login does) and closes the window. Closing it any other way changes nothing. The rows refresh after Connect and whenever the window comes back to the front. It appears only on a launch where Claude Code isn't connected and Connect was never declined, and only once; it stands in for the one-time cloud threads prompt.
 - **Connect to Claude Code** (the Welcome window, or menu bar icon → Settings ▸ Connect to Claude Code…): adds five hooks to `~/.claude/settings.json`. It shows the exact change first: the lines it adds in green with `+` (and any it removes in red with `-`), against the file as Context Window saves it, with a few unchanged lines around each change and longer unchanged runs folded into "⋯ n unchanged lines". Lines don't wrap; the box scrolls sideways. When the file's own layout differs from how Context Window saves it, a note says the file is saved with its keys sorted and two-space indents and nothing else in it changes; with no file yet, a note says Context Window creates it. From the Welcome window it opens as a sheet. **Connect** (Return) backs up the old file and writes the change; **Cancel** (Esc) writes nothing. It never touches other hooks. Disconnect removes only its own entries. The hooks run a copy of `cw-hook` in `~/Library/Application Support/ContextWindow/bin/`; at launch, while connected, Context Window replaces that copy whenever it differs from the one inside the app, so a replaced or updated app keeps its hook current.
-- **Cloud threads** (menu bar icon → Settings ▸ Turn on cloud threads…): covers Claude cloud threads and Codex cloud tasks. Needs the macOS **Accessibility** permission. Context Window uses it to read the window structure of Claude Desktop and Codex, and to click a thread in their sidebars only when you press Enter to go back to it.
+- **Connect to Antigravity** (the Welcome window, or menu bar icon → Settings ▸ Connect to Antigravity…): adds one entry, `context-window`, to Antigravity's global hooks file `~/.gemini/config/hooks.json`, with a handler for `PreInvocation`, `PostToolUse` (every tool) and `Stop`. It shows the change first and backs up the old file the same way as Connect to Claude Code. Its hooks only report: each prints `{}`, which leaves Antigravity's behavior unchanged, and there is no `PreToolUse` handler, since that hook decides whether a tool call needs your approval. Other entries in the file stay as they are; Disconnect removes only the `context-window` entry. The same `cw-hook` copy runs these hooks. Knowing which Antigravity conversation is open, and clicking its row on Enter, also need the Accessibility permission (see Cloud threads below); without it, everything else works.
+- **Cloud threads** (menu bar icon → Settings ▸ Turn on cloud threads…): covers Claude cloud threads, Codex cloud tasks and Antigravity remote conversations. Needs the macOS **Accessibility** permission. Context Window uses it to read the window structure of Claude Desktop, Codex and Antigravity, and to click a thread in their sidebars only when you press Enter to go back to it. Claude Desktop and Codex build that structure only when asked, so Context Window asks them to; Antigravity provides it on its own, and Context Window never asks it, since asking breaks Antigravity's window list.
 - **Codex:** no setup needed; Context Window reads Codex's session logs.
 
 ## What it stores
 
 Everything stays on your Mac (the only thing it fetches from the internet is the update check; see [Updates](#updates)), in `~/Library/Application Support/ContextWindow/`:
 
-- `events.jsonl`: hook events, holding only the event name, session ID, transcript path and notification type. No prompts or tool output.
+- `events.jsonl`: hook events, holding only the event name, session or conversation ID, transcript path and notification type, and for Antigravity also the working folder, the model call's number in its turn, and why and how fully a turn stopped. No prompts or tool output.
 - `games.json`: your last game, best scores and last 50 runs.
 - `sudoku.json`: the Sudoku puzzle in progress (clues, solution, entries, pencil marks, level, time and the last 200 moves; not hints), the ready-made next puzzle for each level, and solved counts and best times per level. Every move is saved at once; the running time is saved every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `sudoku.json.bad` and Sudoku starts fresh. Deleting the file resets Sudoku.
 - `minesweeper.json`: the Minesweeper board in progress (its mines, the marked start cell, open cells, flags, cursor and time), the ready-made next board for each level, and boards played, won and the best time per level. Every move is saved at once; the running time every 10 seconds and when the panel hides, the game switches or Context Window quits. A file that can't be read is moved aside to `minesweeper.json.bad` and Minesweeper starts fresh. Deleting the file resets Minesweeper.
@@ -342,7 +352,7 @@ Everything stays on your Mac (the only thing it fetches from the internet is the
 - `debug.log`: one line per change in what Context Window sees and decides, with thread titles shortened. It resets past 512 KB.
 - `config.json`: your settings, if you've edited them.
 
-It never takes screenshots or recordings. The window structure of Claude Desktop and Codex is read about once a second, reduced in memory to thread titles, statuses and a few flags, then discarded.
+It never takes screenshots or recordings. The window structure of Claude Desktop, Codex and Antigravity is read about once a second, reduced in memory to thread titles, statuses and a few flags, then discarded. It reads Antigravity's own files (conversation titles and step statuses) without changing them, and copies none of their contents to disk.
 
 ## Updates
 
@@ -362,7 +372,7 @@ The menu bar icon's **Settings** submenu holds, re-read each time the menu opens
 - **Keyboard shortcut: ⌃⌥Space…** (showing your current one) opens a small window. Click the box and press a new shortcut: it needs ⌃, ⌥ or ⌘, and Esc cancels. It takes effect at once and is saved to `config.json`. **Reset to ⌃⌥Space** puts the default back. If macOS won't register it because another app already has it, the old shortcut stays and the window says so. The panel's keys line and "… to play" hint show your shortcut.
 - **Glance in other apps** ▸ Always, Only when something's ready, or Off, with a checkmark on the current one (see [Glance mode](#glance-mode)). Saved to `config.json`; it applies at once.
 - **Open at login**, checked while Context Window is a login item. Choosing it registers or unregisters the login item. When macOS needs your approval first, the item reads "Open at login (needs approval in Login Items)", and choosing it opens Login Items in System Settings.
-- **Connect to Claude Code…**, or **Disconnect from Claude Code** while connected.
+- **Connect to Claude Code…**, or **Disconnect from Claude Code** while connected; the same for **Antigravity**.
 - **Turn on cloud threads…**, or a checked, greyed-out **Cloud threads** once Accessibility is granted.
 - **Check for Updates…** and **Automatically check for updates** (checked while the daily check is on); see [Updates](#updates).
 - **Edit config file…** and **Show debug log in Finder**.

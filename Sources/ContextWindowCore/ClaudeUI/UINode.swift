@@ -10,9 +10,11 @@ public struct UINode: Equatable, Sendable {
     public var value: String?
     public var dom: String?
     public var cls: String?
+    /// A link's target (AXURL).
+    public var url: String?
 
     public init(depth: Int, role: String, subrole: String? = nil, title: String? = nil, desc: String? = nil,
-                value: String? = nil, dom: String? = nil, cls: String? = nil) {
+                value: String? = nil, dom: String? = nil, cls: String? = nil, url: String? = nil) {
         self.depth = depth
         self.role = role
         self.subrole = subrole
@@ -21,6 +23,7 @@ public struct UINode: Equatable, Sendable {
         self.value = value
         self.dom = dom
         self.cls = cls
+        self.url = url
     }
 
     /// Parses the probe's text format: one node per line, indented by depth,
@@ -43,6 +46,7 @@ public struct UINode: Equatable, Sendable {
                 case "value": node.value = value
                 case "dom": node.dom = value
                 case "class": node.cls = value
+                case "url": node.url = value
                 default: break
                 }
             }

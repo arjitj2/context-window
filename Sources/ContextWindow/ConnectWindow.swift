@@ -1,17 +1,19 @@
 import AppKit
 import ContextWindowCore
 
-/// Shows the exact settings.json change before writing it. Return = Connect, Esc = Not now.
+/// Shows the exact change to an agent's hooks file before writing it. Return = Connect, Esc = Not now.
 final class ConnectWindow: NSWindowController {
     private let paths: Paths
+    private let setup: HookSetup
     private let onFinish: (Bool) -> Void
 
-    init(paths: Paths, onFinish: @escaping (Bool) -> Void) {
+    init(paths: Paths, setup: HookSetup, onFinish: @escaping (Bool) -> Void) {
         self.paths = paths
+        self.setup = setup
         self.onFinish = onFinish
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Connect to Claude Code"
+        window.title = "Connect to \(setup.name)"
         window.isReleasedWhenClosed = false  // owned by this controller; AppKit must not release it on close
         super.init(window: window)
         build()
@@ -26,38 +28,36 @@ final class ConnectWindow: NSWindowController {
 
     private func build() {
         guard let content = window?.contentView else { return }
-        let title = NSTextField(labelWithString: "Connect to Claude Code")
+        let title = NSTextField(labelWithString: "Connect to \(setup.name)")
         title.font = .systemFont(ofSize: 17, weight: .semibold)
-        let intro = Self.wrapping("""
-        Context Window adds five hooks to Claude Code's settings so it sees when a Claude conversation is working, \
-        needs you or is done. Here is exactly what changes. Your current file is backed up first, and your other \
-        hooks and settings stay as they are.
-        """, size: 12, color: .secondaryLabelColor)
+        let intro = Self.wrapping(setup.intro, size: 12, color: .secondaryLabelColor)
+        let file = setup.file(in: paths)
+        let fileName = file.lastPathComponent
 
         let diff: NSAttributedString
         var notes: [String] = []
         let canConnect: Bool
         do {
-            shown = try SettingsFile.read(paths.claudeSettings)
-            let after = String(decoding: try ClaudeHookInstaller.install(into: shown, hookBinary: paths.hookBinary), as: UTF8.self)
-            let before = String(decoding: try ClaudeHookInstaller.normalized(shown), as: UTF8.self)
+            shown = try SettingsFile.read(file)
+            let after = String(decoding: try setup.install(into: shown, hookBinary: paths.hookBinary), as: UTF8.self)
+            let before = String(decoding: try setup.normalized(shown), as: UTF8.self)
             diff = Self.render(LineDiff.lines(old: shown == nil ? "" : before, new: after, context: 2))
             if shown == nil {
-                notes.append("There's no settings.json yet, so Context Window creates it.")
+                notes.append("There's no \(fileName) yet, so Context Window creates it.")
             } else if let shown, String(decoding: shown, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                         != before.trimmingCharacters(in: .whitespacesAndNewlines) {
                 notes.append("The file is saved with its keys sorted and two-space indents; nothing else in it changes.")
             }
             canConnect = true
         } catch ClaudeHookInstaller.Failure.malformedSettings {
-            diff = Self.plain("~/.claude/settings.json isn't valid JSON, so Context Window won't touch it.\nFix the file, then try Connect again.")
+            diff = Self.plain("\(setup.displayPath) isn't valid JSON, so Context Window won't touch it.\nFix the file, then try Connect again.")
             canConnect = false
         } catch {
-            diff = Self.plain("~/.claude/settings.json exists but can't be read (\(error.localizedDescription)), so Context Window won't touch it.")
+            diff = Self.plain("\(setup.displayPath) exists but can't be read (\(error.localizedDescription)), so Context Window won't touch it.")
             canConnect = false
         }
 
-        let fileLabel = NSTextField(labelWithString: "~/.claude/settings.json")
+        let fileLabel = NSTextField(labelWithString: setup.displayPath)
         fileLabel.font = .monospacedSystemFont(ofSize: 11, weight: .semibold)
         fileLabel.textColor = .secondaryLabelColor
         let box = Self.diffBox(diff)
@@ -115,14 +115,14 @@ final class ConnectWindow: NSWindowController {
     @objc private func connectPressed() {
         do {
             try Self.installHookBinary(to: paths.hookBinary)
-            let settings = paths.claudeSettings
+            let settings = setup.file(in: paths)
             guard try SettingsFile.read(settings) == shown else {
                 NSAlert(error: NSError(domain: "ContextWindow", code: 1, userInfo: [
-                    NSLocalizedDescriptionKey: "settings.json changed since this preview. Close and reopen Connect to see the new change.",
+                    NSLocalizedDescriptionKey: "\(settings.lastPathComponent) changed since this preview. Close and reopen Connect to see the new change.",
                 ])).runModal()
                 return
             }
-            let data = try ClaudeHookInstaller.install(into: shown, hookBinary: paths.hookBinary)
+            let data = try setup.install(into: shown, hookBinary: paths.hookBinary)
             if shown != nil { try Self.backup(settings) }
             try SettingsFile.write(data, to: settings)
             finish(true)
@@ -135,16 +135,17 @@ final class ConnectWindow: NSWindowController {
         finish(false)
     }
 
-    static func disconnect(paths: Paths) throws {
-        guard let existing = try SettingsFile.read(paths.claudeSettings) else { return }
-        let data = try ClaudeHookInstaller.uninstall(from: existing)
-        try backup(paths.claudeSettings)
-        try SettingsFile.write(data, to: paths.claudeSettings)
+    static func disconnect(_ setup: HookSetup, paths: Paths) throws {
+        let file = setup.file(in: paths)
+        guard let existing = try SettingsFile.read(file) else { return }
+        let data = try setup.uninstall(from: existing)
+        try backup(file)
+        try SettingsFile.write(data, to: file)
     }
 
     static func backup(_ settings: URL) throws {
         let stamp = Int(Date().timeIntervalSince1970)
-        let backup = settings.deletingLastPathComponent().appendingPathComponent("settings.json.bak-\(stamp)")
+        let backup = settings.deletingLastPathComponent().appendingPathComponent("\(settings.lastPathComponent).bak-\(stamp)")
         try? FileManager.default.removeItem(at: backup)
         try FileManager.default.copyItem(at: settings.resolvingSymlinksInPath(), to: backup)
     }

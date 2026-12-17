@@ -1,10 +1,20 @@
 import Foundation
 
 public enum Agent: String, Codable, Sendable {
-    case claude, codex
+    case claude, codex, antigravity
+
+    /// The app's name, as the user knows it.
+    public var appName: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .antigravity: "Antigravity"
+        }
+    }
 }
 
-/// Identifies one agent conversation. Claude uses the Desktop `local_…` id, Codex the thread uuid.
+/// Identifies one agent conversation. Claude uses the Desktop `local_…` id, Codex the thread uuid,
+/// Antigravity the conversation (cascade) uuid.
 public struct ConversationID: Hashable, Codable, Sendable {
     public let agent: Agent
     public let id: String
@@ -72,6 +82,6 @@ extension Conversation {
             let name = URL(fileURLWithPath: folder).lastPathComponent
             if !name.isEmpty, name != "/" { return name }
         }
-        return id.agent == .claude ? "Claude" : "Codex"
+        return id.agent.appName
     }
 }
