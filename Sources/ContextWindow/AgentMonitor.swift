@@ -24,11 +24,17 @@ final class AgentMonitor {
     /// logs on this Mac), the open thread, and Claude's writing-vs-quiet signals.
     let claudeUI = AccessibilityTreeReader(bundleID: DeepLinker.bundleID(for: .claude))
     let codexUI = AccessibilityTreeReader(bundleID: DeepLinker.bundleID(for: .codex))
+    let antigravityUI = AccessibilityTreeReader(bundleID: DeepLinker.bundleID(for: .antigravity), enablesFullTree: false)
     private let claudeUITracker = ClaudeUITracker()
     private let codexUITracker = CodexUITracker()
+    private let antigravityUITracker = AntigravityUITracker()
+    /// The latest read of Antigravity's sidebar, and when it was read.
+    private var antigravityUIState = AntigravityUIState()
+    private var antigravityUIReadAt = Date.distantPast
     /// Sidebar row node indices from the latest reads, for ↩ on threads without a deep link.
     private var claudeRows: [String: Int] = [:]
     private var codexRows: [String: Int] = [:]
+    private var antigravityRows: [String: Int] = [:]
     /// The open Codex thread: a local thread id, or `title:<name>` for a cloud task.
     private(set) var focusedCodexThread: String?
     private var lastUISummary: [Agent: String] = [:]
@@ -47,12 +53,14 @@ final class AgentMonitor {
     func start() {
         claudeUI.onTree = { [weak self] nodes in self?.handleClaudeTree(nodes) }
         codexUI.onTree = { [weak self] nodes in self?.handleCodexTree(nodes) }
+        antigravityUI.onTree = { [weak self] nodes in self?.handleAntigravityTree(nodes) }
         claudeUI.onTrustChange = { trusted in
-            DebugLog.write(trusted ? "cloud: Accessibility granted, reading Claude and Codex"
+            DebugLog.write(trusted ? "cloud: Accessibility granted, reading Claude, Codex and Antigravity"
                                    : "cloud: no Accessibility permission (menu bar icon → Settings ▸ Turn on cloud threads…)")
         }
         claudeUI.start()
         codexUI.start()
+        antigravityUI.start()
         timers = [
             Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() },
             Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.dropStale() },
@@ -71,14 +79,18 @@ final class AgentMonitor {
         return claudeIndex.mostRecentlyFocusedLocalID()
     }
 
-    /// The conversation open in Antigravity, from its window title (read at most every 0.5 s). Only the window's
-    /// own title is read: Antigravity's window list breaks when an assistive app turns on Electron's full
-    /// accessibility tree (as Context Window does for Claude and Codex), so that is never done for it.
+    /// The conversation open in Antigravity: the highlighted row of its sidebar, read in the last 3 seconds; else
+    /// matched from its window title (read at most every 0.5 s), for when the sidebar is hidden.
     func focusedAntigravity() -> String? {
+        if Date().timeIntervalSince(antigravityUIReadAt) < 3, !antigravityUIState.rows.isEmpty {
+            return antigravityUIState.openID ?? StayCheck.noThread
+        }
         if Date().timeIntervalSince(antigravityFocusReadAt) < 0.5 { return lastAntigravityFocus }
         antigravityFocusReadAt = Date()
         let title = Self.windowTitle(bundleID: DeepLinker.bundleID(for: .antigravity))
-        lastAntigravityFocus = AntigravityFocus.conversation(windowTitle: title, titles: antigravity.titles)
+        var titles = antigravity.titles
+        for row in antigravityUIState.rows where !row.title.isEmpty { titles[row.id] = row.title }
+        lastAntigravityFocus = AntigravityFocus.conversation(windowTitle: title, titles: titles)
         return lastAntigravityFocus
     }
 
@@ -134,6 +146,17 @@ final class AgentMonitor {
         recordUI(codexUITracker.update(state, localTitles: localTitles, now: Date()))
     }
 
+    private func handleAntigravityTree(_ nodes: [UINode]) {
+        let state = AntigravityUIParser.parse(nodes)
+        antigravityUIState = state
+        antigravityUIReadAt = Date()
+        antigravityRows = AntigravityUIParser.rowLinkIndices(nodes)
+        let open = state.openID.flatMap { id in state.rows.first { $0.id == id }?.title.prefix(24) }
+        logUI(.antigravity, "rows=\(state.rows.count) open=\(open ?? "-") waiting=\(state.openWaitingForInput) "
+            + "busy=\(state.rows.filter { $0.status == .busy }.map { String($0.title.prefix(20)) })")
+        recordUI(antigravityUITracker.update(state, hookedIDs: antigravity.hookedIDs, now: Date()))
+    }
+
     private func recordUI(_ events: [(event: AgentEvent, info: ConversationInfo)]) {
         for item in events {
             let id = item.event.conversation
@@ -162,7 +185,7 @@ final class AgentMonitor {
             let title = id.id.hasPrefix("title:") ? String(id.id.dropFirst(6)) : codexTitles.title(for: id.id)
             return title.flatMap { codexRows[$0] }.map { codexUI.pressNode(at: $0) } ?? false
         case .antigravity:
-            return false  // its window tree isn't read: ↩ brings Antigravity forward
+            return antigravityRows[id.id].map { antigravityUI.pressNode(at: $0) } ?? false
         }
     }
 

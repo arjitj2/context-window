@@ -44,6 +44,9 @@ public final class AntigravityMonitor {
     /// Titles of the conversations Antigravity has summarized, by id (for matching its window title).
     public var titles: [String: String] { known.mapValues(\.title).filter { !$0.value.isEmpty } }
 
+    /// Conversations its hooks have reported: the sidebar reader leaves these to the hooks.
+    public var hookedIDs: Set<String> { reported }
+
     /// Conversations reported earlier that turned out to be subagents. Returns each once.
     public func takeRetired() -> [ConversationID] {
         defer { retired = [] }

@@ -3,18 +3,21 @@ import ApplicationServices
 import ContextWindowCore
 
 /// Reads one app's accessibility tree about once a second (off the main thread) and hands the flattened
-/// nodes to `onTree`. Used for Claude Desktop and Codex, whose cloud threads run no hooks or logs on this
-/// Mac. Needs the Accessibility permission. Only reads, except `pressNode`, used when the user presses ↩.
+/// nodes to `onTree`. Used for Claude Desktop, Codex and Antigravity, whose cloud threads run no hooks or logs
+/// on this Mac. Needs the Accessibility permission. Only reads, except `pressNode`, used when the user presses ↩.
 final class AccessibilityTreeReader {
     static let interval: TimeInterval = 1
     private static let maxNodes = 15_000
     private static let maxDepth = 70
     private static let attributes = [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
-        "AXDOMIdentifier", "AXDOMClassList", kAXChildrenAttribute,
+        "AXDOMIdentifier", "AXDOMClassList", kAXChildrenAttribute, "AXURL",
     ] as [CFString]
 
     let bundleID: String
+    /// Whether to ask Electron for its full tree (AXManualAccessibility). Antigravity exposes its page without
+    /// it, and its window list breaks when it's set, so it's off there.
+    let enablesFullTree: Bool
     var onTree: (([UINode]) -> Void)?
     var onTrustChange: ((Bool) -> Void)?
 
@@ -25,8 +28,9 @@ final class AccessibilityTreeReader {
     private var lastElements: [AXUIElement] = []
     private var lastTrusted: Bool?
 
-    init(bundleID: String) {
+    init(bundleID: String, enablesFullTree: Bool = true) {
         self.bundleID = bundleID
+        self.enablesFullTree = enablesFullTree
         queue = DispatchQueue(label: "ContextWindow.AXReader.\(bundleID)")
     }
 
@@ -58,7 +62,7 @@ final class AccessibilityTreeReader {
         guard !reading, trusted, let target = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
         let pid = target.processIdentifier
         let app = AXUIElementCreateApplication(pid)
-        if enabledPID != pid {
+        if enablesFullTree, enabledPID != pid {
             // Electron only builds its accessibility tree when an assistive app asks for it.
             AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             enabledPID = pid
@@ -98,8 +102,9 @@ final class AccessibilityTreeReader {
             if let list = v[i] as? [String] { return list.joined(separator: " ") }
             return nil
         }
+        let url = v.count > 8 ? (v[8] as? URL)?.absoluteString : nil
         nodes.append(UINode(depth: depth, role: string(0) ?? "?", subrole: string(1), title: string(2), desc: string(3),
-                            value: string(4), dom: string(5), cls: string(6)))
+                            value: string(4), dom: string(5), cls: string(6), url: url))
         elements.append(element)
         for child in (v.count > 7 ? v[7] as? [AXUIElement] : nil) ?? [] {
             walk(child, depth: depth + 1, nodes: &nodes, elements: &elements, budget: &budget)

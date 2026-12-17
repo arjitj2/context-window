@@ -19,7 +19,7 @@ Requires macOS 14 or later, on Apple silicon or Intel. Context Window checks for
 
 ## How it works
 
-- Works with **Claude Desktop** and **Codex Desktop**, for local and cloud threads, and with the **Antigravity** desktop app.
+- Works with **Claude Desktop**, **Codex Desktop** and the **Antigravity** desktop app, for local and cloud (remote) conversations.
 - **Game mode:** while an agent works on the thread you're looking at, a small game slides into a screen corner. Space to play.
 - **Glance mode:** switch to another app (your browser, Slack, your editor) while agents work, and the panel shows only your threads: what's working, what's done, what needs you, and how long your agents have been waiting on you. Click a row to jump back. It never takes a key you're using. Settings can limit it to when something's ready, or turn it off.
 - When the agent is ready, press Enter and you're back in that conversation.
@@ -52,14 +52,14 @@ Everything below is in the menu bar icon's menu (a small window outline with its
 
 - **First launch:** a Welcome window walks through the setup below and offers to open Context Window at login.
 - **Claude Code threads:** from the Welcome window, or **Settings ▸ Connect to Claude Code…**, Context Window shows you the exact change it will make to `~/.claude/settings.json` before making it. It adds five hooks, backs up the old file, and never touches your other hooks.
-- **Cloud threads** (Claude cloud threads and Codex cloud tasks, optional): **Settings ▸ Turn on cloud threads…**, then grant the macOS Accessibility permission.
+- **Cloud threads** (Claude cloud threads, Codex cloud tasks and Antigravity remote conversations, optional): **Settings ▸ Turn on cloud threads…**, then grant the macOS Accessibility permission.
 - **Codex:** nothing to set up. Context Window reads Codex's session logs. If you only use Codex, skip the Claude Code step.
 - **Antigravity:** from the Welcome window, or **Settings ▸ Connect to Antigravity…**, Context Window shows you the one entry it adds to `~/.gemini/config/hooks.json` before adding it, and backs up the old file. Its hooks only report; they never allow, block or change what the agent does.
 
 ## Privacy
 
 - Reads Claude's, Codex's and Antigravity's logs and local files on your Mac, to know when an agent is working, done or needs you.
-- With cloud threads on, reads the window structure of Claude and Codex (through Accessibility) to see which conversation you're on. It never takes screenshots or recordings.
+- With cloud threads on, reads the window structure of Claude, Codex and Antigravity (through Accessibility) to see which conversation you're on. It never takes screenshots or recordings.
 - Never sends your prompts, code or conversations anywhere.
 - The only network requests are a daily update check to `contextwindow.arjit.me` and, when you choose to install an update, its download from `github.com`.
 - Everything it stores stays in `~/Library/Application Support/ContextWindow`.

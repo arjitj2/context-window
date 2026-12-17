@@ -91,11 +91,11 @@ public enum Welcome {
 
     static func cloud(_ facts: SetupFacts) -> SetupRow {
         if facts.cloudOn {
-            return SetupRow(kind: .cloud, title: "Cloud threads", detail: "On. Context Window sees Claude cloud threads and Codex cloud tasks too.",
+            return SetupRow(kind: .cloud, title: "Cloud threads", detail: "On. Context Window sees Claude cloud threads, Codex cloud tasks and Antigravity remote conversations too.",
                             status: .done, action: nil)
         }
         return SetupRow(kind: .cloud, title: "Cloud threads (optional)",
-                        detail: "To see Claude cloud threads and Codex cloud tasks, Context Window reads the Claude and Codex sidebars. Needs the Accessibility permission.",
+                        detail: "To see Claude cloud threads, Codex cloud tasks and Antigravity remote conversations, Context Window reads those apps' sidebars. Needs the Accessibility permission.",
                         status: .optional, action: "Turn On…")
     }
 }

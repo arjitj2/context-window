@@ -15,7 +15,7 @@ public enum DeepLinker {
         case .codex:
             return id.id.hasPrefix("title:") ? nil : URL(string: "codex://threads/\(safe)")
         case .antigravity:
-            return nil  // Antigravity's links only start a new prompt; ↩ brings the app forward instead
+            return nil  // Antigravity's links only start a new prompt; ↩ presses its sidebar row instead
         }
     }
 
