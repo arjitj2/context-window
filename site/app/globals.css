@@ -301,17 +301,6 @@ h2 em {
   color: var(--ink-2);
 }
 
-.works-line {
-  margin: clamp(10px, 1.4vh, 16px) 0 0;
-  font-size: clamp(15px, 1.4vw, 17px);
-  color: var(--ink-2);
-}
-
-.works-line strong {
-  font-weight: 600;
-  color: var(--ink);
-}
-
 .cta {
   margin-top: clamp(28px, min(4vw, 4.5vh), 44px);
 }
@@ -362,6 +351,63 @@ h2 em {
     opacity: 0;
     transform: translateY(40px);
   }
+}
+
+/* Works with: the apps, ruled like the steps below, under the frame. */
+
+.works-with {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: center;
+  margin-top: clamp(22px, 3vw, 34px);
+  padding: 0 clamp(8px, 2vw, 24px);
+}
+
+.works-with-label {
+  margin: 0;
+  padding-right: clamp(18px, 2.6vw, 36px);
+  font-family: var(--display);
+  font-style: italic;
+  font-size: clamp(19px, 1.8vw, 23px);
+  line-height: 1.25;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.works-with-note {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--body);
+  font-style: normal;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.works-with-apps {
+  display: contents;
+  list-style: none;
+}
+
+.works-app {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 4px clamp(14px, 2.2vw, 28px);
+  border-left: 1px solid var(--rule);
+}
+
+.works-app img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.works-app-name {
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--ink);
 }
 
 /* ── Sections ──────────────────────────────────────────── */
@@ -961,6 +1007,17 @@ h2 em {
 /* ── Small screens ─────────────────────────────────────── */
 
 @media (max-width: 860px) {
+  .works-with {
+    grid-template-columns: 1fr;
+    row-gap: 14px;
+    padding: 0 4px;
+  }
+
+  .works-app {
+    padding: 0;
+    border-left: 0;
+  }
+
   .screen {
     grid-template-columns: 1fr;
     min-height: 0;

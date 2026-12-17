@@ -134,6 +134,8 @@ Holding ⌥ while opening the menu adds **Probe Claude** and **Probe Codex** (90
 
 ## The games
 
+The panel is a dark, see-through card: what's behind it shows through blurred, under a dark tint that keeps the card dark and its text readable over light windows as well as dark ones.
+
 In game mode the panel reads, top to bottom: the game's title on the left with its status on the right (score · best for the arcade games), the game, the game's keys line, a thin divider, the status list, and the panel keys line. The panel is taller while a board game (Sudoku, Minesweeper or Chess) is up, to fit its board, and grows from the edge nearest its corner (also when you've dragged it somewhere else).
 
 The rotation is Runner → Stacker → Flap → Cave → Orbit → Meter → Flip → Rails → Sudoku → Minesweeper → Chess, wrapping around. The first eight are arcade games, over within one wait. Sudoku, Minesweeper and Chess are board games, played a few moves per wait: the next wait opens on the same board. All three take the keyboard the same way, dim under "Space to play" until the panel has it, take mouse clicks (the first click on a dimmed board only takes the keyboard, so it never plays a move), and confirm ⌘N before abandoning a board; Sudoku and Minesweeper keep their time only while you play.
