@@ -31,7 +31,7 @@ from_of() {
     orbit)   echo 1.0 ;;   # the first obstacles are landing
     meter)   echo 0.3 ;;   # the needle heads for the first zone
     flip)    echo 1.0 ;;   # the first obstacles are close
-    railwayrunners) echo 0.5 ;;   # the first row is on its way
+    railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
   esac
 }
 GAMES=("$@")
