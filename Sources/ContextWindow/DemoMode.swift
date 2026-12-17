@@ -118,11 +118,17 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
     private func showLive() {
         let panel = GamePanel(corner: .bottomRight)
         self.panel = panel
-        // The demo's own solid background replaces the see-through HUD material, which would blur
-        // whatever is behind the panel into a screen recording.
         content.frame = NSRect(origin: .zero, size: panel.frame.size)
         content.autoresizingMask = [.width, .height]
-        panel.contentView = content
+        if CommandLine.arguments.contains("--glass") {
+            // `--glass` keeps the panel's real see-through background, to check how it reads over other windows.
+            content.drawsBackground = false
+            panel.contentView?.addSubview(content)
+        } else {
+            // The demo's own solid background replaces the see-through HUD material, which would blur
+            // whatever is behind the panel into a screen recording.
+            panel.contentView = content
+        }
         panel.setHeights(gameArea: gameView.gameAreaHeight, listHeight: strip.preferredHeight)
         panel.slideIn()
         // The game steps on the display link (GameView); this runs the timeline and the list's clocks.
@@ -190,7 +196,10 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
 /// The demo panel's background: the HUD's dark rounded shape, solid, drawn by the view itself so it also
 /// shows up when the panel is rendered into a bitmap.
 final class DemoPanelView: NSView {
+    var drawsBackground = true
+
     override func draw(_ dirtyRect: NSRect) {
+        guard drawsBackground else { return }
         NSColor(white: 0.14, alpha: 1).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).fill()
     }
