@@ -41,6 +41,7 @@ Quick games, over within one wait:
 - **Little Feathers:** a bird slides over rolling hills ahead of nightfall. Hold Space to dive down the slopes, let go on the way up to be thrown into the air, and land along a downslope for speed.
 - **Spiral Drop:** hold ←/→ to turn a tower of rings so the bouncing ball drops through the gaps. Orange ends the run; three falls in a row smash the next ring.
 - **Scribble Hop:** bounce up from platform to platform, holding ←/→ to steer; the sides wrap around. Some platforms slide, some crumble, and springs throw you higher.
+- **Jaywalk Avenue:** hop across an endless street, one cell at a time. → or Space hops forward, ←/↑/↓ hop back, up and down, past cars, onto drifting logs and over rails before the train comes, while the view keeps pushing you along.
 
 Longer games, a few moves per wait, kept as you left them:
 

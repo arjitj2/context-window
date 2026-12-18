@@ -19,6 +19,7 @@ public enum Autopilot {
         case var g as LittleFeathers: LittleFeathersAutopilot.drive(&g); game = g
         case var g as SpiralDrop: SpiralDropAutopilot.drive(&g); game = g
         case var g as ScribbleHop: ScribbleHopAutopilot.drive(&g); game = g
+        case var g as JaywalkAvenue: JaywalkAvenueAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -492,5 +493,112 @@ public enum ScribbleHopAutopilot {
         let held = key == .left ? g.heldLeft : g.heldRight
         if down, !held { g.arrow(key) }
         if !down, held { g.arrowReleased(key) }
+    }
+}
+
+/// Looks a few hops ahead on copies of the game, which predict every car, log and train exactly, and takes the
+/// first move of the best plan: the one that gets furthest, soonest, and ends somewhere it can stand for a moment.
+/// It prefers hopping forward, then up or down, then waiting, then hopping back.
+public enum JaywalkAvenueAutopilot {
+    enum Move: Equatable {
+        case hop(ArrowKey), wait
+    }
+
+    static let moves: [Move] = [.hop(.right), .hop(.up), .hop(.down), .wait, .hop(.left)]
+    /// Moves planned ahead, how long a wait lasts (s), and how long the end of a plan has to be safe to stand on (s).
+    static let depth = 3, waitTime = 0.1, settleTime = 0.25
+    static let dt = 1.0 / 60
+
+    /// `game` after `move`, or nil if the hop is refused or the run ends during it.
+    static func after(_ game: JaywalkAvenue, _ move: Move) -> JaywalkAvenue? {
+        var g = game
+        switch move {
+        case .hop(let key):
+            g.arrow(key)
+            guard g.hop != nil else { return nil }
+            while g.hop != nil, !g.isOver { g.step(dt: dt) }
+        case .wait:
+            for _ in 0..<Int((waitTime / dt).rounded()) where !g.isOver { g.step(dt: dt) }
+        }
+        return g.isOver ? nil : g
+    }
+
+    /// How good a plan's end is: how far it got, less what it risks by standing there.
+    static func standing(_ game: JaywalkAvenue) -> Double {
+        var value = Double(game.column) * 10
+        var g = game
+        for _ in 0..<Int((settleTime / dt).rounded()) where !g.isOver { g.step(dt: dt) }
+        if g.isOver { value -= 200 }
+        let col = game.columns.indices.contains(game.column) ? game.columns[game.column] : nil
+        if let col, col.isWarning(at: game.time) { value -= 15 }
+        if col?.terrain == .river {
+            let center = game.py + JaywalkAvenue.cell / 2
+            let room = col!.speed > 0 ? GameWorld.height - center : center
+            if room < 40 { value -= (40 - room) / 2 }
+        }
+        let behind = game.px + JaywalkAvenue.cell / 2 - game.scroll
+        if behind < 50 { value -= (50 - behind) }
+        value -= 8 * Double(rowsToWayOn(game))
+        return value
+    }
+
+    /// How many rows up or down the player has to go before the next column lets them on, and lets them on
+    /// to an open cell after it (trees can make dead ends two columns deep). `rows` if there's no way on.
+    static func rowsToWayOn(_ game: JaywalkAvenue) -> Int {
+        let c = game.column, rows = JaywalkAvenue.rows
+        let row = min(max(Int((game.py / JaywalkAvenue.cell).rounded()), 0), rows - 1)
+        /// The rows of column `c` reachable along it from `r` (all of them off grass).
+        func run(_ c: Int, from r: Int) -> ClosedRange<Int> {
+            guard game.terrain(c) == .grass else { return 0...(rows - 1) }
+            var lo = r, hi = r
+            while lo > 0, !game.isBlocked(column: c, row: lo - 1) { lo -= 1 }
+            while hi < rows - 1, !game.isBlocked(column: c, row: hi + 1) { hi += 1 }
+            return lo...hi
+        }
+        let here = run(c, from: row)
+        var best = rows
+        for r in here where !game.isBlocked(column: c + 1, row: r) {
+            guard run(c + 1, from: r).contains(where: { !game.isBlocked(column: c + 2, row: $0) }) else { continue }
+            best = min(best, abs(r - row))
+        }
+        return best
+    }
+
+    /// The best value reachable from `game` in `depth` more moves. Being further along earlier counts a little.
+    static func value(_ game: JaywalkAvenue, depth: Int) -> Double {
+        guard depth > 0 else { return standing(game) }
+        var best = -Double.infinity
+        for move in moves {
+            if let next = after(game, move) { best = max(best, value(next, depth: depth - 1)) }
+        }
+        // No move survives: doomed, but later is better than sooner.
+        if best == -.infinity { best = Double(game.column) * 10 - 1000 }
+        return best + Double(game.column)
+    }
+
+    /// Right after landing, it waits a beat unless waiting costs more than `beatCost`, so it hops at a steady
+    /// person's pace rather than as fast as the keys allow.
+    static let beat = 0.22, beatCost = 12.0
+
+    /// The move to make now, or nil to wait.
+    public static func choose(_ game: JaywalkAvenue) -> ArrowKey? {
+        var best: (move: Move, value: Double)?
+        var waiting = -Double.infinity
+        for move in moves {
+            guard let next = after(game, move) else { continue }
+            let v = value(next, depth: depth - 1)
+            if move == .wait { waiting = v }
+            if v > best?.value ?? -.infinity { best = (move, v) }
+        }
+        guard let best, case .hop(let key) = best.move else { return nil }
+        if game.standingFor < beat, waiting >= best.value - beatCost { return nil }
+        return key
+    }
+
+    public static func drive(_ game: inout JaywalkAvenue) {
+        guard !game.isOver else { return }
+        guard game.isStarted else { return game.press() }
+        guard game.hop == nil, let key = choose(game) else { return }
+        game.arrow(key)
     }
 }
