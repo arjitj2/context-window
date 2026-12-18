@@ -12,7 +12,8 @@ import ContextWindowGames
 /// (`scripts/render-game-clips.sh`). The board games are set up
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
 /// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. `--game-list 1` draws the
-/// list of games (what a held Tab opens) over the game. Their files live in a temporary folder.
+/// list of games (what a held Tab opens) over the game, with `--highlight <game>` highlighting another game in it.
+/// Their files live in a temporary folder.
 /// For Merge, `--slide-at <seconds>` slides once more and draws that slide's animation that far in.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
@@ -47,7 +48,9 @@ enum GameStills {
                 panel.addSubview(gameView)
                 content = panel
             }
-            return content.flatMap { DemoPanelView.png(of: $0, rect: gameView.gameDrawingRect) }
+            // The list of games can be wider than the game's own drawing: show the whole game area for it.
+            let rect = arguments.keys.contains("--game-list") ? gameView.gameRect : gameView.gameDrawingRect
+            return content.flatMap { DemoPanelView.png(of: $0, rect: rect) }
         }
 
         var note = ""
@@ -79,7 +82,10 @@ enum GameStills {
             if gameView.currentIsOver { note = "over" }
         }
 
-        if arguments.keys.contains("--game-list") { gameView.showGameList() }
+        if arguments.keys.contains("--game-list") {
+            let highlight = arguments["--highlight"].flatMap { h in gameView.titles.first { Self.key($0) == Self.key(h) } }
+            gameView.showGameList(highlighting: highlight)
+        }
 
         if let frames {
             guard written > 0 else { return nil }

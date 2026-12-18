@@ -122,8 +122,8 @@ export function Games() {
           <li className="game game-tab">
             <kbd className="tab-key">tab</kbd>
             <p>
-              Tab switches games. A run you leave stays paused where it was, and your best score
-              in each is kept.
+              Tap Tab to switch games, or hold it to pick one from a list of all twelve. A run you
+              leave stays paused where it was, and your best score in each is kept.
             </p>
           </li>
         </ul>
