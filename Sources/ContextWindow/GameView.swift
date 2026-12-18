@@ -324,6 +324,7 @@ final class GameView: NSView {
     func switchGame(to index: Int) {
         guard index != current else { return }
         board?.game.leave(now: Date())
+        releaseArrows()
         rotation.select(index)
         cameToGame()
     }
