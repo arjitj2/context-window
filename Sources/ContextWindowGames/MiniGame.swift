@@ -56,8 +56,11 @@ public protocol MiniGame {
     mutating func release()
     /// Whether the arrow keys do something in this game. Games that don't use them leave the arrows alone.
     var usesArrows: Bool { get }
-    /// An arrow key, for games that use them.
+    /// An arrow key went down, for games that use them.
     mutating func arrow(_ key: ArrowKey)
+    /// An arrow key was let go, for games that act while one is held. Also sent for every arrow when the game is
+    /// left (another game, or the panel loses the keyboard), so nothing stays held.
+    mutating func arrowReleased(_ key: ArrowKey)
     mutating func step(dt: Double)
     func shapes() -> [GameShape]
 }
@@ -66,9 +69,10 @@ extension MiniGame {
     public mutating func release() {}
     public var usesArrows: Bool { false }
     public mutating func arrow(_ key: ArrowKey) {}
+    public mutating func arrowReleased(_ key: ArrowKey) {}
 }
 
-public enum ArrowKey: Equatable, Sendable {
+public enum ArrowKey: Equatable, Sendable, CaseIterable {
     case left, right, up, down
 }
 

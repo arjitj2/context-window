@@ -104,6 +104,7 @@ final class GameView: NSView {
                 self.tabHold.cancel()
                 self.gameList = nil
                 for board in self.boards { board.game.leave(now: Date()) }
+                self.releaseArrows()
                 self.needsDisplay = true
             },
         ]
@@ -301,10 +302,20 @@ final class GameView: NSView {
             return
         }
         if event.keyCode == 49, current < games.count, !rotation.isPaused(current) { games[current].release() }
+        if current < games.count, games[current].usesArrows, let arrow = MiniGameKeys.arrow(keyCode: event.keyCode) {
+            games[current].arrowReleased(arrow)
+        }
+    }
+
+    /// Lets go of every arrow in the current arcade game, before leaving it, so nothing stays held.
+    private func releaseArrows() {
+        guard current < games.count, games[current].usesArrows else { return }
+        for arrow in ArrowKey.allCases { games[current].arrowReleased(arrow) }
     }
 
     func switchGame(by delta: Int) {
         board?.game.leave(now: Date())
+        releaseArrows()
         if delta >= 0 { rotation.next() } else { rotation.previous() }
         cameToGame()
     }
