@@ -54,6 +54,8 @@ public struct RailwayRunners: MiniGame {
     /// (a jump peaks at 37.5), clear of a roll (9 tall) and of a train roof (44).
     static let gateW = 48.0, gateBottom = 16.0, gateTop = 42.0, gateDepth = 8.0
     static let trainW = 46.0, trainH = 44.0
+    /// The lit edge along the top of a train's front, and the dark edge across the far end of its roof.
+    static let frontLip = 3.0, roofEdge = 3.0
     /// A ramp rises from the track to a train's roof over this much depth.
     static let rampLength = 100.0
     /// The player walks up anything this much higher than their feet (a ramp, a roof met from a ramp);
@@ -458,12 +460,18 @@ public struct RailwayRunners: MiniGame {
             let near = max(o.z, -40)
             var z = min(o.z + o.depth, farZ)
             while z > near {
-                out.append((z, [face(.block, x: cx, z: z, w: trainW, h: trainH)]))
+                var slice = [face(.block, x: cx, z: z, w: trainW, h: trainH)]
+                // The far end of the roof gets a dark edge, so you can see from on top where it stops.
+                if z == o.z + o.depth { slice.append(face(.blockFace, x: cx, z: z, w: trainW, h: roofEdge, lift: trainH - roofEdge)) }
+                out.append((z, slice))
                 z -= 8
             }
             if o.z >= -40 {
+                // The front is shaded darker than the body and roof, with a lit edge along its top, so from a roof
+                // the next train's front stands out against the roof underfoot.
                 out.append((near, [
-                    face(.block, x: cx, z: near, w: trainW, h: trainH),
+                    face(.blockFace, x: cx, z: near, w: trainW, h: trainH),
+                    face(.block, x: cx, z: near, w: trainW, h: frontLip, lift: trainH - frontLip),
                     face(.ground, x: cx, z: near, w: trainW - 12, h: 9, lift: trainH - 15),
                     face(.accent, x: cx - trainW / 2 + 7, z: near, w: 5, h: 4, lift: 6),
                     face(.accent, x: cx + trainW / 2 - 7, z: near, w: 5, h: 4, lift: 6),

@@ -7,6 +7,8 @@ public enum GameWorld {
 public struct GameShape: Equatable, Sendable {
     public enum Kind: Sendable {
         case player, hazard, ground, block, accent
+        /// The shaded face of a block, darker than `block` (a train's front in Railway Runners).
+        case blockFace
     }
 
     public var kind: Kind
