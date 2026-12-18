@@ -9,6 +9,10 @@ public struct GameShape: Equatable, Sendable {
         case player, hazard, ground, block, accent
         /// The shaded face of a block, darker than `block` (a train's front in Railway Runners).
         case blockFace
+        /// Something to climb, and its shaded side (a ramp in Railway Runners).
+        case path, pathFace
+        /// Something to pick up (a coin in Railway Runners).
+        case pickup
     }
 
     public var kind: Kind

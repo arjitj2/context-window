@@ -422,7 +422,7 @@ public struct RailwayRunners: MiniGame {
             standing += Self.pieces(of: o)
         }
         for c in coinsAhead where c.z < Self.farZ {
-            standing.append((c.z, [Self.face(.accent, x: Self.laneX(c.lane), z: c.z, w: Self.coinSize, h: Self.coinSize,
+            standing.append((c.z, [Self.face(.pickup, x: Self.laneX(c.lane), z: c.z, w: Self.coinSize, h: Self.coinSize,
                                              lift: c.y)]))
         }
         var player: [GameShape] = []
@@ -483,8 +483,8 @@ public struct RailwayRunners: MiniGame {
                 let start = max(o.z - rampLength, -40)
                 while rz > start {
                     let h = trainH * (1 - (o.z - rz) / rampLength)
-                    out.append((rz, [face(.ground, x: cx, z: rz, w: trainW - 6, h: max(h, 1)),
-                                     face(.accent, x: cx, z: rz, w: trainW - 6, h: 1.5, lift: max(h - 1.5, 0))]))
+                    out.append((rz, [face(.pathFace, x: cx, z: rz, w: trainW - 6, h: max(h, 1)),
+                                     face(.path, x: cx, z: rz, w: trainW - 6, h: 1.5, lift: max(h - 1.5, 0))]))
                     rz -= 6
                 }
             }
