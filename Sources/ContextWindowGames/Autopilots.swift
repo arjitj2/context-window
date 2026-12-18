@@ -16,6 +16,7 @@ public enum Autopilot {
         case var g as Meter: MeterAutopilot.drive(&g); game = g
         case var g as Flip: FlipAutopilot.drive(&g); game = g
         case var g as RailwayRunners: RailwayRunnersAutopilot.drive(&g); game = g
+        case var g as ScribbleHop: ScribbleHopAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -268,5 +269,79 @@ public enum RailwayRunnersAutopilot {
         } else if shouldJump(game) {
             game.press()
         }
+    }
+}
+
+/// Holds ← or → toward the best platform it can still land on: below the peak of the bounce it's in, never a
+/// breaking one, a spring if one is in reach, otherwise the highest. It eases off in time to stop over it.
+public enum ScribbleHopAutopilot {
+    /// Counts on covering only this share of the sideways distance it could, to allow for misjudging.
+    static let caution = 0.85
+
+    /// Where the player's feet peak in the bounce it's in (where they are now once falling).
+    static func peak(_ g: ScribbleHop) -> Double {
+        g.vy > 0 ? g.y + g.vy * g.vy / (2 * ScribbleHop.gravity) : g.y
+    }
+
+    /// Seconds until the player's feet come down to `top`, or nil if they won't (it's above the peak).
+    static func timeToFall(_ g: ScribbleHop, to top: Double) -> Double? {
+        let d = g.vy * g.vy + 2 * ScribbleHop.gravity * (g.y - top)
+        guard d >= 0 else { return nil }
+        return (g.vy + d.squareRoot()) / ScribbleHop.gravity
+    }
+
+    /// How far sideways the player gets in `t` s holding toward `direction` (±1), from its speed now.
+    static func reach(_ g: ScribbleHop, direction: Double, in t: Double) -> Double {
+        let v0 = g.vx * direction
+        let speedUp = (ScribbleHop.topSpeed - v0) / ScribbleHop.steerAcceleration
+        if t <= speedUp { return v0 * t + ScribbleHop.steerAcceleration * t * t / 2 }
+        return v0 * speedUp + ScribbleHop.steerAcceleration * speedUp * speedUp / 2 + ScribbleHop.topSpeed * (t - speedUp)
+    }
+
+    /// The center sideways to aim for, or nil if there's no platform left to land on.
+    public static func aim(_ g: ScribbleHop) -> Double? {
+        let top = peak(g) - 1
+        var best: (value: Double, x: Double)?
+        var fallback: (distance: Double, x: Double)?
+        for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= g.cameraY + 2 && p.y <= top {
+            guard let t = timeToFall(g, to: p.y) else { continue }
+            var spots = [(x: p.center(after: t), half: (p.w + ScribbleHop.playerW) / 2 - 3, value: p.y)]
+            if let s = p.spring {
+                spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
+            }
+            for spot in spots {
+                let delta = ScribbleHop.shortest(spot.x - g.x)
+                let need = max(0, abs(delta) - spot.half)
+                if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), spot.value > best?.value ?? -.infinity {
+                    best = (spot.value, spot.x)
+                }
+                if abs(delta) < fallback?.distance ?? .infinity { fallback = (abs(delta), spot.x) }
+            }
+        }
+        return best?.x ?? fallback?.x
+    }
+
+    /// The arrow to hold: -1 left, +1 right, 0 neither.
+    public static func steer(_ g: ScribbleHop) -> Int {
+        guard let target = aim(g) else { return 0 }
+        let delta = ScribbleHop.shortest(target - g.x)
+        if abs(delta) < 2 { return 0 }
+        // Moving its way fast enough to glide the rest: let go and ease in.
+        if g.vx * delta > 0, g.vx * g.vx / (2 * ScribbleHop.easeOff) >= abs(delta) { return 0 }
+        return delta > 0 ? 1 : -1
+    }
+
+    public static func drive(_ g: inout ScribbleHop) {
+        guard !g.isOver else { return }
+        guard g.isStarted else { return g.press() }
+        let want = steer(g)
+        hold(&g, .left, want < 0)
+        hold(&g, .right, want > 0)
+    }
+
+    private static func hold(_ g: inout ScribbleHop, _ key: ArrowKey, _ down: Bool) {
+        let held = key == .left ? g.heldLeft : g.heldRight
+        if down, !held { g.arrow(key) }
+        if !down, held { g.arrowReleased(key) }
     }
 }

@@ -56,6 +56,12 @@ const quick: Game[] = [
     image: "/games/railwayrunners.png",
     alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
   },
+  {
+    name: "Scribble Hop",
+    line: "Bounce up from platform to platform and steer with the arrows. Some slide, some crumble, and springs launch you.",
+    image: "/games/scribblehop.png",
+    alt: "Scribble Hop: the player bouncing up past sliding and crumbling platforms, then off a spring",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [
