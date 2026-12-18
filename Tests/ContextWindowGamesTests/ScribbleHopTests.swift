@@ -1,0 +1,406 @@
+import Testing
+@testable import ContextWindowGames
+
+private let frame = 1.0 / 60
+
+private func advance(_ g: inout ScribbleHop, seconds: Double) {
+    for _ in 0..<Int((seconds / frame).rounded()) { g.step(dt: frame) }
+}
+
+/// A started game with only `platforms`, the view at the bottom and nothing more to come for a while.
+private func scene(_ platforms: [ScribbleHop.Platform], x: Double = GameWorld.width / 2, y: Double = 60,
+                   vy: Double = 0) -> ScribbleHop {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    g.platforms = platforms
+    g.x = x
+    g.y = y
+    g.vy = vy
+    return g
+}
+
+/// Steps until the player bounces (or a second passes).
+private func untilBounce(_ g: inout ScribbleHop) {
+    for _ in 0..<60 {
+        let falling = g.vy < 0
+        g.step(dt: frame)
+        if falling, g.vy > 0 { return }
+    }
+}
+
+private func plain(x: Double = GameWorld.width / 2, y: Double, w: Double = 40) -> ScribbleHop.Platform {
+    ScribbleHop.Platform(kind: .plain, x: x, y: y, w: w)
+}
+
+/// Every platform a seed makes up to `height`, bottom to top.
+private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platform] {
+    var g = ScribbleHop(seed: seed)
+    g.cameraY = height
+    g.fill()
+    return g.platforms.sorted { $0.y < $1.y }
+}
+
+@Test func scribbleHopFrozenUntilFirstPress() {
+    var g = ScribbleHop(seed: 1)
+    g.arrow(.right)
+    g.step(dt: 1)
+    #expect(!g.isStarted)
+    #expect(g.x == GameWorld.width / 2)
+    #expect(g.y == ScribbleHop.startTop)
+    #expect(g.score == 0)
+}
+
+@Test func scribbleHopStartsBouncing() {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    #expect(g.isStarted)
+    #expect(g.vy == ScribbleHop.bounceVelocity)
+    g.press()   // Space only starts
+    #expect(g.vy == ScribbleHop.bounceVelocity)
+    advance(&g, seconds: 0.2)
+    #expect(g.y > ScribbleHop.startTop + 30)
+    #expect(g.score > 0)
+}
+
+@Test func scribbleHopBounceHeightFitsTheView() {
+    #expect(ScribbleHop.bounceHeight >= 58 && ScribbleHop.bounceHeight < 75)
+    #expect(ScribbleHop.endGap.upperBound < ScribbleHop.bounceHeight - 10)
+    // At its peak the player sees the platform it bounced from and, low down, the one before that below it.
+    #expect(ScribbleHop.anchor - ScribbleHop.bounceHeight >= ScribbleHop.startGap.upperBound)
+    // Above, the next two platforms are in view: the second is at most two gaps above the one bounced from.
+    #expect(GameWorld.height - ScribbleHop.anchor + ScribbleHop.bounceHeight >= 2 * ScribbleHop.endGap.upperBound)
+}
+
+@Test func scribbleHopHoldingSteersAndLettingGoEasesOff() {
+    var g = scene([plain(y: 20, w: 320)], y: 20, vy: ScribbleHop.bounceVelocity)
+    g.arrow(.right)
+    g.step(dt: frame)
+    #expect(g.vx > 0 && g.vx < ScribbleHop.topSpeed)   // speeds up, not at once
+    advance(&g, seconds: 0.3)
+    #expect(g.vx == ScribbleHop.topSpeed)
+    g.arrowReleased(.right)
+    g.step(dt: frame)
+    #expect(g.vx > 0 && g.vx < ScribbleHop.topSpeed)   // eases off, doesn't stop dead
+    advance(&g, seconds: 0.3)
+    #expect(g.vx == 0)
+
+    g.arrow(.left)
+    advance(&g, seconds: 0.3)
+    #expect(g.vx == -ScribbleHop.topSpeed)
+    g.arrow(.right)   // both held: they cancel out
+    advance(&g, seconds: 0.3)
+    #expect(g.vx == 0)
+}
+
+@Test func scribbleHopUpAndDownDoNothing() {
+    var g = scene([plain(y: 20, w: 320)], y: 20, vy: ScribbleHop.bounceVelocity)
+    g.arrow(.up)
+    g.arrow(.down)
+    advance(&g, seconds: 0.2)
+    #expect(g.vx == 0)
+    #expect(g.x == GameWorld.width / 2)
+}
+
+@Test func scribbleHopSidesWrap() {
+    var g = scene([plain(y: 20, w: 320)], x: GameWorld.width - 2, y: 20, vy: ScribbleHop.bounceVelocity)
+    g.vx = ScribbleHop.topSpeed
+    g.arrow(.right)
+    advance(&g, seconds: 0.1)
+    #expect(g.x > 0 && g.x < 30)
+    g.arrowReleased(.right)
+    g.arrow(.left)
+    advance(&g, seconds: 0.4)
+    #expect(g.x > GameWorld.width - 80)
+    #expect(!g.isOver)
+}
+
+@Test func scribbleHopLandsAcrossTheWrap() {
+    // A platform at the right edge catches a player whose middle is just past the left edge.
+    var g = scene([plain(x: GameWorld.width - 20, y: 40)], x: 2, y: 50, vy: -50)
+    advance(&g, seconds: 0.2)
+    #expect(g.vy > 0)
+}
+
+@Test func scribbleHopBouncesOnlyWhenFalling() {
+    // Rising from below, the player passes up through the platform.
+    var g = scene([plain(y: 60)], y: 30, vy: 250)
+    advance(&g, seconds: 0.2)
+    #expect(g.y > 60)
+    #expect(g.vy < 250 - ScribbleHop.gravity * 0.15)   // slowed by gravity alone, no bounce
+    // Coming back down, it lands and bounces.
+    advance(&g, seconds: 0.4)
+    #expect(g.vy > 0)
+    #expect(g.y >= 60)
+}
+
+@Test func scribbleHopMissingAPlatformFallsPastIt() {
+    var g = scene([plain(x: 40, y: 60)], x: 200, y: 70, vy: -10)
+    advance(&g, seconds: 0.2)
+    #expect(g.y < 60)
+    #expect(g.vy < 0)
+}
+
+@Test func scribbleHopBreakingPlatformsCrumbleWithoutABounce() {
+    let breaking = ScribbleHop.Platform(kind: .breaking, x: GameWorld.width / 2, y: 60, w: 40)
+    var g = scene([breaking, plain(y: 20, w: GameWorld.width)], y: 70, vy: -10)
+    advance(&g, seconds: 0.25)
+    #expect(g.y < 60)
+    #expect(g.vy < 0)
+    #expect(g.platforms[0].broken != nil)
+    // The pieces fall away, then are gone.
+    advance(&g, seconds: 1)
+    #expect(g.platforms.count == 1)
+    #expect(g.platforms[0].kind == .plain)
+}
+
+@Test func scribbleHopBreakingPlatformAboveASolidOneStillLandsOnTheSolidOne() {
+    let breaking = ScribbleHop.Platform(kind: .breaking, x: GameWorld.width / 2, y: 62, w: 40)
+    var g = scene([breaking, plain(y: 60)], y: 70, vy: -100)
+    advance(&g, seconds: 0.2)
+    #expect(g.vy > 0)
+    #expect(g.platforms[0].broken != nil)
+}
+
+@Test func scribbleHopSpringBouncesMuchHigher() {
+    var spring = plain(y: 40)
+    spring.spring = 0
+    var g = scene([spring], y: 50, vy: -10)
+    untilBounce(&g)
+    #expect(g.vy > ScribbleHop.springVelocity - 15)
+    #expect(g.y == 40 + ScribbleHop.springH)
+    #expect(g.platforms[0].sprung != nil)
+
+    // Landing on the same platform away from the spring is an ordinary bounce.
+    var h = scene([spring], x: GameWorld.width / 2 + 16, y: 50, vy: -10)
+    untilBounce(&h)
+    #expect(h.vy > ScribbleHop.bounceVelocity - 15 && h.vy <= ScribbleHop.bounceVelocity)
+    #expect(h.y == 40)
+    #expect(ScribbleHop.springVelocity * ScribbleHop.springVelocity / (2 * ScribbleHop.gravity) > 3 * ScribbleHop.bounceHeight)
+}
+
+@Test func scribbleHopMovingPlatformsSlideBetweenTheirEnds() {
+    var p = ScribbleHop.Platform(kind: .moving, x: 100, y: 60, w: 40, minX: 80, maxX: 120, speed: 40, direction: 1)
+    p.slide(0.25)
+    #expect(abs(p.x - 110) < 1e-9)
+    p.slide(0.25)   // to the end
+    #expect(abs(p.x - 120) < 1e-9)
+    p.slide(0.5)   // and back
+    #expect(abs(p.x - 100) < 1e-9)
+    #expect(p.direction == -1)
+    #expect(abs(p.center(after: 0.5) - 80) < 1e-9)
+    var g = scene([p], y: 100)
+    let before = g.platforms[0].x
+    advance(&g, seconds: 0.1)
+    #expect(g.platforms[0].x != before)
+}
+
+@Test func scribbleHopViewFollowsTheHighestPointAndNeverGoesDown() {
+    var g = ScribbleHop(seed: 4)
+    g.press()
+    var lowest = 0.0, previous = g.cameraY
+    for _ in 0..<600 {
+        ScribbleHopAutopilot.drive(&g)
+        g.step(dt: frame)
+        #expect(g.cameraY >= previous)
+        previous = g.cameraY
+        lowest = min(lowest, g.y - g.cameraY)
+    }
+    #expect(g.cameraY > 200)
+    // While climbing the player stays in view, and its highest point sits at `anchor`.
+    #expect(lowest >= 0)
+}
+
+@Test func scribbleHopFallingBelowTheViewEndsTheRun() {
+    var g = scene([], y: 100)
+    g.cameraY = 80
+    advance(&g, seconds: 0.2)
+    #expect(!g.isOver)   // still partly in view
+    advance(&g, seconds: 1)
+    #expect(g.isOver)
+    let score = g.score
+    g.arrow(.left)
+    g.step(dt: 1)
+    #expect(g.score == score)
+    // Space restarts at once, already bouncing, still steering with the arrow held.
+    g.press()
+    #expect(!g.isOver && g.isStarted)
+    #expect(g.score == 0)
+    advance(&g, seconds: 0.1)
+    #expect(g.vx < 0)
+}
+
+@Test func scribbleHopIsDeterministic() {
+    var a = ScribbleHop(seed: 9), b = ScribbleHop(seed: 9)
+    a.press()
+    b.press()
+    for _ in 0..<600 {
+        ScribbleHopAutopilot.drive(&a)
+        ScribbleHopAutopilot.drive(&b)
+        a.step(dt: frame)
+        b.step(dt: frame)
+    }
+    #expect(a.shapes() == b.shapes())
+    #expect(a.score == b.score)
+    #expect(platforms(seed: 9, upTo: 2000) == platforms(seed: 9, upTo: 2000))
+    #expect(platforms(seed: 9, upTo: 2000) != platforms(seed: 10, upTo: 2000))
+}
+
+@Test func scribbleHopGetsSparserWithMoreMovingAndBreakingPlatforms() {
+    var low = (solid: 0, moving: 0, breaking: 0), high = (solid: 0, moving: 0, breaking: 0)
+    for seed in 1...20 as ClosedRange<UInt64> {
+        for p in platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight) where p.y > 30 {
+            let isLow = p.y < 600
+            guard isLow || (p.y > ScribbleHop.rampHeight && p.y < 2 * ScribbleHop.rampHeight - 300) else { continue }
+            let solid = p.kind != .breaking ? 1 : 0, moving = p.kind == .moving ? 1 : 0, breaking = p.kind == .breaking ? 1 : 0
+            if isLow {
+                low.solid += solid; low.moving += moving; low.breaking += breaking
+            } else {
+                high.solid += solid; high.moving += moving; high.breaking += breaking
+            }
+        }
+    }
+    // Per unit of height, low (30 to 600) and high (the second `rampHeight`, less the last screens, made only in part).
+    let top = 2 * ScribbleHop.rampHeight - 300
+    let lowDensity = Double(low.solid) / 570, highDensity = Double(high.solid) / (top - ScribbleHop.rampHeight)
+    #expect(highDensity < lowDensity * 0.7)
+    #expect(Double(high.moving) / Double(high.solid) > 2 * Double(low.moving) / Double(low.solid))
+    #expect(Double(high.breaking) / Double(high.solid) > 2 * Double(low.breaking) / Double(low.solid))
+}
+
+/// The rule the platforms are made by: each bounceable one is low enough above the last to land on, and close
+/// enough sideways to get to in the air, whatever the player was doing when it bounced.
+@Test(arguments: 1...40 as ClosedRange<UInt64>)
+func scribbleHopNextBounceablePlatformIsAlwaysReachable(seed: UInt64) {
+    let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
+    #expect(solids.count > 100)
+    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
+        let rise = b.y - a.y
+        #expect(rise > 0 && rise <= ScribbleHop.endGap.upperBound)
+        let apart = ScribbleHop.farthest(a.span, b.span) + (a.w - b.w) / 2
+        #expect(apart <= ScribbleHop.reach(rising: rise), "\(a) -> \(b)")
+        for p in [a, b] {
+            #expect(p.span.lowerBound >= p.w / 2 && p.span.upperBound <= GameWorld.width - p.w / 2)
+        }
+    }
+}
+
+/// After a spring's throw the view has moved up, past the platforms below: one that's still in view can be reached
+/// coming down, from wherever on the spring the throw started.
+@Test(arguments: 1...40 as ClosedRange<UInt64>)
+func scribbleHopSpringAlwaysLeavesAPlatformToComeDownOn(seed: UInt64) {
+    let all = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight)
+    let springs = all.filter { $0.spring != nil && $0.y < 2 * ScribbleHop.rampHeight - 300 }
+    #expect(springs.count >= 3)
+    for s in springs {
+        let x = s.x + s.spring!, top = s.y + ScribbleHop.springH
+        let peak = top + ScribbleHop.springHeight
+        let viewBottom = peak - ScribbleHop.anchor
+        let landable = all.filter { $0.kind != .breaking && $0.y >= viewBottom && $0.y <= peak - 2 }.contains { q in
+            let t = ScribbleHop.airTime(height: q.y - top, velocity: ScribbleHop.springVelocity)
+            return ScribbleHop.farthest(x...x, q.span) + (ScribbleHop.springW + ScribbleHop.playerW) / 2
+                <= ScribbleHop.sideways(in: t)
+        }
+        #expect(landable, "seed \(seed): spring at \(s.y)")
+    }
+}
+
+/// The same, played out: the player bounces off the near end of one platform going full speed the wrong way,
+/// then holds toward the next one, placed where its moving ends are farthest apart, and lands on it.
+@Test(arguments: 1...10 as ClosedRange<UInt64>)
+func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
+    let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
+    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
+        var far = (a: a.x, b: b.x, d: -1.0)
+        for ax in [a.span.lowerBound, a.span.upperBound] {
+            for bx in [b.span.lowerBound, b.span.upperBound] where ScribbleHop.distance(ax, bx) > far.d {
+                far = (ax, bx, ScribbleHop.distance(ax, bx))
+            }
+        }
+        let rise = b.y - a.y
+        let toward = ScribbleHop.shortest(far.b - far.a) >= 0 ? 1.0 : -1.0
+        let start = ScribbleHop.startTop
+        var g = scene([plain(x: far.a, y: start, w: a.w), plain(x: far.b, y: start + rise, w: b.w)],
+                      x: ScribbleHop.wrap(far.a - toward * ((a.w + ScribbleHop.playerW) / 2 - 0.01)), y: start,
+                      vy: ScribbleHop.bounceVelocity)
+        g.vx = -toward * ScribbleHop.topSpeed
+        var landed: Double?
+        for _ in 0..<120 {
+            let delta = ScribbleHop.shortest(far.b - g.x)
+            let glide = g.vx * delta > 0 && g.vx * g.vx / (2 * ScribbleHop.easeOff) >= abs(delta)
+            let want = abs(delta) < 2 || glide ? 0.0 : (delta > 0 ? 1 : -1)
+            if want > 0 { g.arrow(.right) } else { g.arrowReleased(.right) }
+            if want < 0 { g.arrow(.left) } else { g.arrowReleased(.left) }
+            let falling = g.vy < 0
+            g.step(dt: frame)
+            if falling, g.vy > 0 { landed = g.y; break }
+        }
+        #expect(landed == start + rise, "seed \(seed): from \(a) to \(b)")
+    }
+}
+
+@Test func scribbleHopShapesStayInTheGameArea() {
+    for x in [0.5, 4, GameWorld.width / 2, GameWorld.width - 3] {
+        var g = ScribbleHop(seed: 3)
+        g.press()
+        advance(&g, seconds: 0.3)
+        g.x = x
+        let shapes = g.shapes()
+        #expect(shapes.contains { $0.kind == .player })
+        #expect(shapes.contains { $0.kind == .block })
+        for s in shapes {
+            #expect(s.x >= 0 && s.x + s.w <= GameWorld.width + 1e-9)
+            #expect(s.y >= 0 && s.y + s.h <= GameWorld.height + 1e-9)
+            #expect(s.w > 0 && s.h > 0)
+        }
+    }
+}
+
+@Test func scribbleHopPlayerShowsAtBothSidesAsItWraps() {
+    var g = ScribbleHop(seed: 3)
+    g.press()
+    g.x = 1
+    let players = g.shapes().filter { $0.kind == .player }
+    #expect(players.contains { $0.x == 0 })
+    #expect(players.contains { $0.x + $0.w == GameWorld.width })
+}
+
+@Test func scribbleHopNextPlatformsShowAboveTheBouncingPlayer() {
+    // Bouncing near the bottom of the view, at least the next two platforms are on screen.
+    for seed in 1...10 as ClosedRange<UInt64> {
+        let g = ScribbleHop(seed: seed)
+        let above = g.platforms.filter { $0.kind != .breaking && $0.y > ScribbleHop.startTop && $0.y < GameWorld.height }
+        #expect(above.count >= 2)
+    }
+}
+
+// MARK: Played by a person
+
+/// The difficulty, as `HumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 20–45 s and
+/// rarely end in the first 8 s, a decent player usually lasts a minute or more, and not steering, or holding one arrow
+/// down, climbs far less.
+@Test func scribbleHopSuitsAPersonsPlaying() {
+    let seeds = Array(1...30 as ClosedRange<UInt64>)
+    func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
+    let novice = seeds.map { seed in
+        var player = HumanPlayer(skill: .novice, seed: seed)
+        return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
+    }
+    let decent = seeds.map { seed in
+        var player = HumanPlayer(skill: .decent, seed: seed)
+        return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
+    }
+    #expect((20...45).contains(median(novice.map(\.seconds))))
+    #expect(novice.filter { $0.seconds < 8 }.count <= 5)
+    #expect(median(decent.map(\.seconds)) >= 60)
+
+    let still = seeds.map { seed in playRun(seed: seed, limit: 60) { g, _ in if !g.isStarted { g.press() } } }
+    let leaning = seeds.map { seed in
+        playRun(seed: seed, limit: 60) { g, _ in
+            if !g.isStarted { g.press() }
+            g.arrow(.right)
+        }
+    }
+    let noviceScore = median(novice.map { Double($0.score) })
+    #expect(median(still.map { Double($0.score) }) < noviceScore / 5)
+    #expect(median(leaning.map { Double($0.score) }) < noviceScore / 5)
+}

@@ -18,6 +18,7 @@ public enum Autopilot {
         case var g as RailwayRunners: RailwayRunnersAutopilot.drive(&g); game = g
         case var g as LittleFeathers: LittleFeathersAutopilot.drive(&g); game = g
         case var g as SpiralDrop: SpiralDropAutopilot.drive(&g); game = g
+        case var g as ScribbleHop: ScribbleHopAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -404,5 +405,92 @@ public enum SpiralDropAutopilot {
             if want > 0 { game.arrow(.right) } else { game.arrowReleased(.right) }
             if want < 0 { game.arrow(.left) } else { game.arrowReleased(.left) }
         }
+    }
+}
+
+/// Holds ← or → toward the best platform it can still land on: below the peak of the bounce it's in, never a
+/// breaking one, a spring if one is in reach, otherwise the highest. It eases off in time to stop over it.
+public enum ScribbleHopAutopilot {
+    /// Counts on covering only this share of the sideways distance it could, to allow for misjudging.
+    static let caution = 0.85
+
+    /// Where the player's feet peak in the bounce it's in (where they are now once falling).
+    static func peak(_ g: ScribbleHop) -> Double {
+        g.vy > 0 ? g.y + g.vy * g.vy / (2 * ScribbleHop.gravity) : g.y
+    }
+
+    /// Seconds until the player's feet come down to `top`, or nil if they won't (it's above the peak).
+    static func timeToFall(_ g: ScribbleHop, to top: Double) -> Double? {
+        let d = g.vy * g.vy + 2 * ScribbleHop.gravity * (g.y - top)
+        guard d >= 0 else { return nil }
+        return (g.vy + d.squareRoot()) / ScribbleHop.gravity
+    }
+
+    /// How far sideways the player gets in `t` s holding toward `direction` (±1), from its speed now.
+    static func reach(_ g: ScribbleHop, direction: Double, in t: Double) -> Double {
+        let v0 = g.vx * direction
+        let speedUp = (ScribbleHop.topSpeed - v0) / ScribbleHop.steerAcceleration
+        if t <= speedUp { return v0 * t + ScribbleHop.steerAcceleration * t * t / 2 }
+        return v0 * speedUp + ScribbleHop.steerAcceleration * speedUp * speedUp / 2 + ScribbleHop.topSpeed * (t - speedUp)
+    }
+
+    /// The center sideways to aim for, or nil if there's no platform left to land on. It goes for one above the
+    /// platform it bounced from if one is in reach; otherwise for the nearest sideways above it, to get under it
+    /// (as on the floor at the start), unless it's already falling past them, when it takes any it can reach.
+    public static func aim(_ g: ScribbleHop) -> Double? {
+        let top = peak(g) - 1
+        let from = top - ScribbleHop.bounceHeight + 3
+        let rising = g.vy > 0
+        var best: (value: Double, x: Double)?
+        var fallback: (distance: Double, x: Double)?
+        for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= g.cameraY + 2 && p.y <= top {
+            guard let t = timeToFall(g, to: p.y) else { continue }
+            var spots = [(x: p.center(after: t), half: (p.w + ScribbleHop.playerW) / 2 - 3, value: p.y)]
+            if let s = p.spring {
+                spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
+            }
+            for var spot in spots {
+                let delta = ScribbleHop.shortest(spot.x - g.x)
+                let need = max(0, abs(delta) - spot.half)
+                // Over a wide platform already (the floor): stay put; otherwise come in well inside its end.
+                let inside = max(0, spot.half - 12)
+                spot.x = abs(delta) <= inside ? g.x : ScribbleHop.wrap(spot.x - (delta > 0 ? inside : -inside))
+                let above = p.y > from
+                // Rising, one above the platform it bounced from beats any other.
+                let value = spot.value + (rising && above ? 100_000 : 0)
+                if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), value > best?.value ?? -.infinity {
+                    best = (value, spot.x)
+                }
+                let rank = abs(delta) + (above ? 0 : 1000)
+                if rank < fallback?.distance ?? .infinity { fallback = (rank, spot.x) }
+            }
+        }
+        // Rising with none above in reach: get under the nearest one above.
+        if rising, let fallback, fallback.distance < 1000, (best?.value ?? 0) < 100_000 { return fallback.x }
+        return best?.x ?? fallback?.x
+    }
+
+    /// The arrow to hold: -1 left, +1 right, 0 neither.
+    public static func steer(_ g: ScribbleHop) -> Int {
+        guard let target = aim(g) else { return 0 }
+        let delta = ScribbleHop.shortest(target - g.x)
+        if abs(delta) < 2 { return 0 }
+        // Moving its way fast enough to glide the rest: let go and ease in.
+        if g.vx * delta > 0, g.vx * g.vx / (2 * ScribbleHop.easeOff) >= abs(delta) { return 0 }
+        return delta > 0 ? 1 : -1
+    }
+
+    public static func drive(_ g: inout ScribbleHop) {
+        guard !g.isOver else { return }
+        guard g.isStarted else { return g.press() }
+        let want = steer(g)
+        hold(&g, .left, want < 0)
+        hold(&g, .right, want > 0)
+    }
+
+    private static func hold(_ g: inout ScribbleHop, _ key: ArrowKey, _ down: Bool) {
+        let held = key == .left ? g.heldLeft : g.heldRight
+        if down, !held { g.arrow(key) }
+        if !down, held { g.arrowReleased(key) }
     }
 }

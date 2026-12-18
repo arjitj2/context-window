@@ -214,3 +214,51 @@ func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
     #expect(roofTime >= 4)
     #expect(coins >= 20)
 }
+
+/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), just before a spring.
+private let scribbleHopClipFrom = 25.0
+
+@Test(arguments: 1...20)
+func scribbleHopAutopilotOutlastsTheClipAndKeepsClimbing(seed: UInt64) {
+    var game: any MiniGame = ScribbleHop(seed: seed)
+    var scores: [Int] = []
+    let dt = 1.0 / 60
+    for i in 0..<Int((scribbleHopClipFrom + 5.5 + clipMargin) / dt) {
+        Autopilot.drive(&game)
+        game.step(dt: dt)
+        if i % 300 == 299 { scores.append(game.score) }
+    }
+    #expect(!game.isOver)
+    // Higher every 5 s: it never stalls or falls back.
+    for (a, b) in zip(scores, scores.dropFirst()) { #expect(b > a + 30) }
+    #expect(game.score >= 400)
+}
+
+@Test func scribbleHopAutopilotSteersWithHeldArrows() {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    g.platforms = [ScribbleHop.Platform(kind: .plain, x: 260, y: 40, w: 40)]
+    g.y = 60
+    g.vy = 0
+    ScribbleHopAutopilot.drive(&g)
+    #expect(g.heldRight && !g.heldLeft)
+    // Over it and slow: lets go.
+    g.x = 260
+    ScribbleHopAutopilot.drive(&g)
+    #expect(!g.heldRight && !g.heldLeft)
+}
+
+@Test func scribbleHopAutopilotSkipsBreakingPlatformsAndPrefersSprings() {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    g.y = 100
+    g.vy = 0
+    g.platforms = [ScribbleHop.Platform(kind: .breaking, x: 160, y: 90, w: 40),
+                   ScribbleHop.Platform(kind: .plain, x: 120, y: 60, w: 40)]
+    // On the plain one (somewhere well inside its near end), not the breaking one it's over.
+    #expect(abs((ScribbleHopAutopilot.aim(g) ?? 0) - 120) < 20)
+    var spring = ScribbleHop.Platform(kind: .plain, x: 200, y: 40, w: 40)
+    spring.spring = 5
+    g.platforms.append(spring)
+    #expect(ScribbleHopAutopilot.aim(g) == 205)
+}
