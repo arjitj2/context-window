@@ -39,7 +39,7 @@ final class GameView: NSView {
 
     /// The arcade games, then the board games (Sudoku, Minesweeper, Chess) at the end of the rotation.
     private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1),
-                                         RailwayRunners(seed: 1)]
+                                         RailwayRunners(seed: 1), SpiralDrop(seed: 1)]
     /// The board games, in rotation order after the arcade games. They take the keyboard and mouse, have no run
     /// to pause (each keeps its board as you left it), and make the panel taller. Set by the app at init.
     private let boards: [PanelBoard]
@@ -171,8 +171,8 @@ final class GameView: NSView {
         case .go: onReturn?()
         case .back: onEscape?()
         case nil:
-            // The arrows in an arcade game that uses them (Railway Runners). A paused run waits for Space; holding an
-            // arrow acts once.
+            // The arrows in an arcade game that uses them (Railway Runners, Spiral Drop). A paused run waits for Space.
+            // Key repeats are ignored: a game that acts while an arrow is held hears when it's let go (keyUp).
             if current < games.count, games[current].usesArrows, let arrow = MiniGameKeys.arrow(keyCode: event.keyCode) {
                 if !event.isARepeat, !rotation.isPaused(current) { games[current].arrow(arrow) }
             } else {

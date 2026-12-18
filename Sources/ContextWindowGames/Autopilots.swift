@@ -16,6 +16,7 @@ public enum Autopilot {
         case var g as Meter: MeterAutopilot.drive(&g); game = g
         case var g as Flip: FlipAutopilot.drive(&g); game = g
         case var g as RailwayRunners: RailwayRunnersAutopilot.drive(&g); game = g
+        case var g as SpiralDrop: SpiralDropAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -267,6 +268,100 @@ public enum RailwayRunnersAutopilot {
             game.arrow(.down)
         } else if shouldJump(game) {
             game.press()
+        }
+    }
+}
+
+/// Turns the tower to bring a gap under the ball, landing only on plain parts on the way: it plans the landings
+/// ahead (each bounce turns the tower at most as far as holding an arrow for the bounce's time) and holds the arrow
+/// toward the next one.
+public enum SpiralDropAutopilot {
+    /// Landings planned ahead.
+    static let lookAhead = 6
+
+    /// Seconds until a ball at height `y` moving at `vy` comes down to `surface`, stepped as the game steps it.
+    static func timeToLand(y: Double, vy: Double, surface: Double) -> Double {
+        var y = y, vy = vy, t = 0.0
+        let dt = 1.0 / 60
+        while t < 5 {
+            vy = max(vy - SpiralDrop.gravity * dt, -SpiralDrop.maxFallSpeed)
+            y += vy * dt
+            t += dt
+            if vy < 0, y <= surface { return t }
+        }
+        return t
+    }
+
+    /// The angle to turn the tower to now: where to land next on the shortest path of plain landings to a gap, or
+    /// (with no such path) the nearest plain place to land.
+    static func target(_ game: SpiralDrop) -> Double {
+        let cells = game.levels[game.next].cells
+        func cell(_ s: Int) -> SpiralDrop.Cell { cells[SpiralDrop.index(s)] }
+        // Land well inside a gap or a plain stretch: its neighbors are the same, or at least not orange.
+        let inGap = { (s: Int) in cell(s) == .gap && cell(s - 1) == .gap && cell(s + 1) == .gap }
+        let safe = { (s: Int) in cell(s) == .plain && cell(s - 1) != .hazard && cell(s + 1) != .hazard }
+        // A little short of the full turn, as the tower turns in steps.
+        let margin = SpiralDrop.slotAngle * 0.6
+        let surface = SpiralDrop.levelY(game.next)
+        // Before this landing: further the way the tower is already turning, as it's already up to speed.
+        let land = timeToLand(y: game.y, vy: game.vy, surface: surface)
+        let fromStill = SpiralDrop.turnDistance(in: land) - margin
+        let onward = SpiralDrop.turnDistance(in: game.turnTime + land) - SpiralDrop.turnDistance(in: game.turnTime) - margin
+        let later = SpiralDrop.turnDistance(in: timeToLand(y: surface, vy: SpiralDrop.bounceVelocity, surface: surface)) - margin
+
+        // Landings left to a gap from each cell, counted back from the gaps over plain cells a bounce apart.
+        // A bounce's full turn, less two steps: the plan is made a step or so after the bounce.
+        let hop = Int(max(later - 2 * SpiralDrop.turnSpeed / 60, 0) / SpiralDrop.slotAngle)
+        var landings = [Int?](repeating: nil, count: SpiralDrop.slots)
+        var frontier = (0..<SpiralDrop.slots).filter(inGap)
+        for s in frontier { landings[s] = 0 }
+        var n = 0
+        while !frontier.isEmpty, n < lookAhead {
+            n += 1
+            var next: [Int] = []
+            for s in frontier {
+                for j in -hop...hop {
+                    let t = SpiralDrop.index(s + j)
+                    if landings[t] == nil, safe(t) {
+                        landings[t] = n
+                        next.append(t)
+                    }
+                }
+            }
+            frontier = next
+        }
+
+        // The cell under the ball and those whose middle it can reach before it lands, nearest first.
+        let here = SpiralDrop.slot(at: game.rotation)
+        let away: [(cell: Int, angle: Double)] = (0..<SpiralDrop.slots).map { s in
+            (s, SpiralDrop.signed(SpiralDrop.angle(ofSlot: s) - game.rotation))
+        }
+        // Holding → turns the angle under the ball down.
+        let reach = { (angle: Double) in (angle < 0) == (game.turning > 0) && game.turning != 0 ? onward : fromStill }
+        let now: [Int] = away.filter { abs($0.angle) <= reach($0.angle) || $0.cell == here }
+            .sorted { abs($0.angle) < abs($1.angle) }.map(\.cell)
+        // Land where the fewest landings are left (nearest first among equals), else anywhere not orange.
+        let planned: [(cell: Int, left: Int)] = now.compactMap { s in landings[s].map { (s, $0) } }
+        let best = planned.min { $0.left < $1.left }?.cell ?? now.first(where: safe) ?? now.first { cell($0) != .hazard }
+        return best.map(SpiralDrop.angle(ofSlot:)) ?? game.rotation
+    }
+
+    /// Which way to turn now: +1 holds →, -1 holds ←, 0 neither.
+    public static func turn(_ game: SpiralDrop) -> Int {
+        let diff = SpiralDrop.signed(target(game) - game.rotation)
+        // Within most of one step's turn of the target: stop there.
+        guard abs(diff) > SpiralDrop.turnSpeed / 60 * 0.6 else { return 0 }
+        // → turns the ring angle under the ball down.
+        return diff > 0 ? -1 : 1
+    }
+
+    public static func drive(_ game: inout SpiralDrop) {
+        guard !game.isOver else { return }
+        guard game.isStarted else { return game.press() }
+        let want = turn(game)
+        if want != game.turning {
+            if want > 0 { game.arrow(.right) } else { game.arrowReleased(.right) }
+            if want < 0 { game.arrow(.left) } else { game.arrowReleased(.left) }
         }
     }
 }
