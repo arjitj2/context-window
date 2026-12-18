@@ -56,6 +56,30 @@ const quick: Game[] = [
     image: "/games/railwayrunners.png",
     alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
   },
+  {
+    name: "Little Feathers",
+    line: "Hold Space to dive down the hills, let go to be thrown into the air, and stay ahead of nightfall.",
+    image: "/games/littlefeathers.png",
+    alt: "Little Feathers: a small bird thrown high off a hill, then diving down onto the next slope",
+  },
+  {
+    name: "Spiral Drop",
+    line: "Turn the tower to drop the ball through the gaps. Land on orange and it's over; fall three in a row to smash the next.",
+    image: "/games/spiraldrop.png",
+    alt: "Spiral Drop: a ball bouncing down a tower of rings with gaps and orange pieces, smashing through a level",
+  },
+  {
+    name: "Scribble Hop",
+    line: "Bounce up from platform to platform and steer with the arrows. Some slide, some crumble, and springs launch you.",
+    image: "/games/scribblehop.png",
+    alt: "Scribble Hop: the player bouncing up past sliding and crumbling platforms, then off a spring",
+  },
+  {
+    name: "Jaywalk Avenue",
+    line: "Hop across an endless street: dodge the cars, ride the logs, and clear the rails before the train.",
+    image: "/games/jaywalkavenue.png",
+    alt: "Jaywalk Avenue: the player hopping across roads, a river of drifting logs and train tracks, seen from above",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [
@@ -102,7 +126,7 @@ export function Games() {
     <section className="section games" aria-labelledby="games-title">
       <header className="section-head">
         <h2 id="games-title">
-          Twelve small games, <em>one key away.</em>
+          Sixteen small games, <em>one key away.</em>
         </h2>
       </header>
 
@@ -122,8 +146,8 @@ export function Games() {
           <li className="game game-tab">
             <kbd className="tab-key">tab</kbd>
             <p>
-              Tab switches games. A run you leave stays paused where it was, and your best score
-              in each is kept.
+              Tap Tab to switch games, or hold it to pick one from a list of all sixteen. A run you
+              leave stays paused where it was, and your best score in each is kept.
             </p>
           </li>
         </ul>

@@ -11,7 +11,9 @@ import ContextWindowGames
 /// an arcade game is written as a clip: one numbered PNG (`00000.png`, …) per step from `--from` to `--at`
 /// (`scripts/render-game-clips.sh`). The board games are set up
 /// in a scripted position from fixed seeds: Sudoku part filled with a few pencil marks, Minesweeper part
-/// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. Their files live in a temporary folder.
+/// opened with two flags, Chess with the piece to move picked up, Merge 90 slides in. `--game-list 1` draws the
+/// list of games (what a held Tab opens) over the game, with `--highlight <game>` highlighting another game in it.
+/// Their files live in a temporary folder.
 /// For Merge, `--slide-at <seconds>` slides once more and draws that slide's animation that far in.
 enum GameStills {
     /// Renders the still and returns what to print, or nil if it couldn't.
@@ -30,8 +32,8 @@ enum GameStills {
         let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess),
                                                        MergePanelBoard(merge)])
         gameView.forcePlaying = true
-        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, SudokuGame.title, MinesweeperGame.title,
-                           ChessGame.title, MergeGame.title].first(where: { Self.key($0) == Self.key(name) }),
+        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, LittleFeathers.title, SpiralDrop.title, ScribbleHop.title, JaywalkAvenue.title,
+                           SudokuGame.title, MinesweeperGame.title, ChessGame.title, MergeGame.title].first(where: { Self.key($0) == Self.key(name) }),
               gameView.show(title) else { return nil }
 
         // The panel at the current game's height with no status list under it; only the game is kept. It's made
@@ -46,7 +48,9 @@ enum GameStills {
                 panel.addSubview(gameView)
                 content = panel
             }
-            return content.flatMap { DemoPanelView.png(of: $0, rect: gameView.gameDrawingRect) }
+            // The list of games can be wider than the game's own drawing: show the whole game area for it.
+            let rect = arguments.keys.contains("--game-list") ? gameView.gameRect : gameView.gameDrawingRect
+            return content.flatMap { DemoPanelView.png(of: $0, rect: rect) }
         }
 
         var note = ""
@@ -76,6 +80,11 @@ enum GameStills {
                 play(gameView, presses: taps + holds, until: at, fps: fps)
             }
             if gameView.currentIsOver { note = "over" }
+        }
+
+        if arguments.keys.contains("--game-list") {
+            let highlight = arguments["--highlight"].flatMap { h in gameView.titles.first { Self.key($0) == Self.key(h) } }
+            gameView.showGameList(highlighting: highlight)
         }
 
         if let frames {

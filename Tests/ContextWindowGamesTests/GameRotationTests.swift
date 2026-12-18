@@ -36,3 +36,15 @@ import Testing
     #expect(Stacker().keyHints == [KeyHint("space", "drop")])
     #expect(Flap(seed: 1).keyHints == [KeyHint("space", "flap")])
 }
+
+@Test func selectJumpsStraightToAGameAndPausesTheOneLeft() {
+    var r = GameRotation(count: 12)
+    r.select(9)
+    #expect(r.current == 9)
+    #expect(r.isPaused(0))
+    r.select(9)
+    #expect(r.current == 9)
+    #expect(!r.isPaused(9))
+    r.select(42)
+    #expect(r.current == 9)
+}

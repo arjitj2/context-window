@@ -65,6 +65,57 @@ func railwayRunnersAutopilotLastsAtTopSpeed(seed: UInt64) {
     #expect(!game.isOver)
 }
 
+/// Little Feathers' clip runs from 10.2 s to 15.7 s (scripts/render-game-clips.sh).
+private let littleFeathersClipEnd = 15.7
+
+@Test(arguments: 1...20)
+func littleFeathersAutopilotOutlastsTheClip(seed: UInt64) {
+    let game = play(LittleFeathers(seed: seed), seconds: littleFeathersClipEnd)
+    #expect(!game.isOver)
+    #expect(game.score >= 400)
+}
+
+/// Run to the end (or two minutes): the autopilot's score, then holding Space all the time, then never.
+private func littleFeathersScores(seed: UInt64) -> (auto: Int, held: Int, never: Int) {
+    func lazy(hold: Bool) -> Int {
+        var g = LittleFeathers(seed: seed)
+        g.press()
+        if hold { g.press() }
+        for _ in 0..<7200 where !g.isOver { g.step(dt: 1.0 / 60) }
+        return g.score
+    }
+    var game: any MiniGame = LittleFeathers(seed: seed)
+    for _ in 0..<7200 where !game.isOver {
+        Autopilot.drive(&game)
+        game.step(dt: 1.0 / 60)
+    }
+    return (game.score, lazy(hold: true), lazy(hold: false))
+}
+
+@Test(arguments: 1...20)
+func littleFeathersAutopilotBeatsHoldingAlwaysOrNever(seed: UInt64) {
+    let s = littleFeathersScores(seed: seed)
+    #expect(s.auto > 3 * max(s.held, s.never))
+}
+
+@Test func littleFeathersAutopilotDivesDownhillAndLetsGoUphill() {
+    var g = LittleFeathers(seed: 1)
+    g.press()
+    g.humps = [LittleFeathers.Hump(x0: -200, x1: 200, y0: 90, y1: 10), LittleFeathers.Hump(x0: 200, x1: 600, y0: 10, y1: 90)]
+    g.x = 100
+    #expect(LittleFeathersAutopilot.shouldHold(g))
+    g.x = 300
+    #expect(!LittleFeathersAutopilot.shouldHold(g))
+}
+
+/// Through its clip (scripts/render-game-clips.sh plays it from 46.5 s, deep in the tower, for 5.5 s).
+@Test(arguments: 1...20)
+func spiralDropAutopilotTurnsToTheGaps(seed: UInt64) {
+    let game = play(SpiralDrop(seed: seed), seconds: 46.5 + 5.5)
+    #expect(!game.isOver)
+    #expect(game.score >= 40)
+}
+
 @Test(arguments: 1...20)
 func flipAutopilotClearsObstacles(seed: UInt64) {
     let game = play(Flip(seed: seed), seconds: clipMargin)
@@ -162,4 +213,80 @@ func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
     // Roof runs come from 8 s in; over 32 s the autopilot spends a good while up top and picks up coins.
     #expect(roofTime >= 4)
     #expect(coins >= 20)
+}
+
+/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), just before a spring.
+private let scribbleHopClipFrom = 25.0
+
+@Test(arguments: 1...20)
+func scribbleHopAutopilotOutlastsTheClipAndKeepsClimbing(seed: UInt64) {
+    var game: any MiniGame = ScribbleHop(seed: seed)
+    var scores: [Int] = []
+    let dt = 1.0 / 60
+    for i in 0..<Int((scribbleHopClipFrom + 5.5 + clipMargin) / dt) {
+        Autopilot.drive(&game)
+        game.step(dt: dt)
+        if i % 300 == 299 { scores.append(game.score) }
+    }
+    #expect(!game.isOver)
+    // Higher every 5 s: it never stalls or falls back.
+    for (a, b) in zip(scores, scores.dropFirst()) { #expect(b > a + 30) }
+    #expect(game.score >= 400)
+}
+
+@Test func scribbleHopAutopilotSteersWithHeldArrows() {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    g.platforms = [ScribbleHop.Platform(kind: .plain, x: 260, y: 40, w: 40)]
+    g.y = 60
+    g.vy = 0
+    ScribbleHopAutopilot.drive(&g)
+    #expect(g.heldRight && !g.heldLeft)
+    // Over it and slow: lets go.
+    g.x = 260
+    ScribbleHopAutopilot.drive(&g)
+    #expect(!g.heldRight && !g.heldLeft)
+}
+
+@Test func scribbleHopAutopilotSkipsBreakingPlatformsAndPrefersSprings() {
+    var g = ScribbleHop(seed: 1)
+    g.press()
+    g.y = 100
+    g.vy = 0
+    g.platforms = [ScribbleHop.Platform(kind: .breaking, x: 160, y: 90, w: 40),
+                   ScribbleHop.Platform(kind: .plain, x: 120, y: 60, w: 40)]
+    // On the plain one (somewhere well inside its near end), not the breaking one it's over.
+    #expect(abs((ScribbleHopAutopilot.aim(g) ?? 0) - 120) < 20)
+    var spring = ScribbleHop.Platform(kind: .plain, x: 200, y: 40, w: 40)
+    spring.spring = 5
+    g.platforms.append(spring)
+    #expect(ScribbleHopAutopilot.aim(g) == 205)
+}
+
+@Test(arguments: 1...20)
+func jaywalkAvenueAutopilotCrossesTheStreet(seed: UInt64) {
+    let game = play(JaywalkAvenue(seed: seed), seconds: clipMargin)
+    #expect(!game.isOver)
+    #expect(game.score >= 20)
+}
+
+/// Well past the clip and into the harder columns.
+@Test(arguments: 1...10)
+func jaywalkAvenueAutopilotLastsHalfAMinute(seed: UInt64) {
+    let game = play(JaywalkAvenue(seed: seed), seconds: 30)
+    #expect(!game.isOver)
+    #expect(game.score >= 60)
+}
+
+@Test func jaywalkAvenueAutopilotSeesDeadEndsBetweenTrees() {
+    var g = JaywalkAvenue(seed: 1)
+    g.press()
+    g.columns = g.columns.map { _ in JaywalkAvenue.Column(terrain: .grass) }
+    #expect(JaywalkAvenueAutopilot.rowsToWayOn(g) == 0)
+    // The cell ahead is open, but the one after it is a tree with trees above and below: a dead end.
+    let c = JaywalkAvenue.startColumn, r = JaywalkAvenue.startRow
+    g.columns[c + 1].blocked[r + 1] = true
+    g.columns[c + 1].blocked[r - 1] = true
+    g.columns[c + 2].blocked[r] = true
+    #expect(JaywalkAvenueAutopilot.rowsToWayOn(g) == 2)
 }
