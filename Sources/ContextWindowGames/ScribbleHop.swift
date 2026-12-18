@@ -59,26 +59,35 @@ public struct ScribbleHop: MiniGame {
         }
     }
 
-    /// A bounce rises 312² / (2 × 760) ≈ 64 in about 0.41 s; a spring's rises about 237.
-    static let gravity = 760.0, bounceVelocity = 312.0, springVelocity = 600.0
+    /// A bounce rises 302² / (2 × 760) ≈ 60 in about 0.4 s; a spring's rises about 237.
+    static let gravity = 760.0, bounceVelocity = 302.0, springVelocity = 600.0
     static var bounceHeight: Double { bounceVelocity * bounceVelocity / (2 * gravity) }
-    /// Holding an arrow speeds up sideways to `topSpeed` (in about 0.14 s); letting go eases off to a stop.
-    static let topSpeed = 220.0, steerAcceleration = 1600.0, easeOff = 900.0
+    static var springHeight: Double { springVelocity * springVelocity / (2 * gravity) }
+    /// Holding an arrow speeds up sideways to `topSpeed` (in 0.14 s); letting go eases off to a stop (in 0.1 s).
+    static let topSpeed = 140.0, steerAcceleration = 1000.0, easeOff = 1400.0
     static let playerW = 12.0, playerH = 12.0
     /// Platforms are this thick, and narrow from `startWidth` to `endWidth` as the climb gets harder.
-    static let thickness = 4.0, startWidth = 42.0, endWidth = 34.0
+    static let thickness = 4.0, startWidth = 58.0, endWidth = 40.0
     static let springW = 8.0, springH = 5.0
-    /// The view keeps the highest point the player has reached this far above its bottom: a bounce from a
-    /// platform near the bottom peaks a little above the middle, and the next platform or two show above it.
-    static let anchor = 78.0
-    /// Height between one bounceable platform and the next: from 20–32 at the start to 34–52 at `rampHeight`.
+    /// A landing counts this far past a platform's end too, so a near miss by a hair still lands.
+    static let landingSlack = 4.0
+    /// The view keeps the highest point the player has reached this far above its bottom: the platform a bounce
+    /// left from shows 40 up, with room below it (low down, for the one before, so a miss can still land), and the
+    /// next two platforms show above it.
+    static let anchor = 100.0
+    /// Height between one platform of the chain and the next: from 18–28 at the start to 30–46 at `rampHeight`.
     /// The most is well under a bounce, so there's time in the air to move sideways too.
-    static let startGap = 20.0...32.0, endGap = 34.0...52.0
-    static let rampHeight = 3000.0
+    static let startGap = 18.0...28.0, endGap = 30.0...46.0
+    static let rampHeight = 6000.0
     /// The top of the platform the player starts on.
     static let startTop = 14.0
     /// Moving platforms come from this height, springs from `springFrom`.
     static let movingFrom = 250.0, springFrom = 120.0, springChance = 0.07
+    /// At the start the next platform is at most this share of the way sideways it could be, widening to all of
+    /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there.
+    static let startSpread = 0.5, extraChance = 1.0
+    /// A platform in between keeps this far from the others, unless it's at least `vertical` above or below them.
+    static let clearance = (vertical: 10.0, sideways: 8.0)
     /// Reachability is checked with this much sideways distance to spare.
     static let reachMargin = 6.0
     /// Height per point of score.
@@ -106,13 +115,16 @@ public struct ScribbleHop: MiniGame {
     private var squash = 0.0
     /// The most recent bounceable platform made; the next one is made reachable from it.
     private var lastSolid: Platform
+    /// The most recent spring: where it is sideways, and the height its throw starts from.
+    private var lastSpring: (x: Double, top: Double)?
     private var rng: SplitMix64
     private let seed: UInt64
 
     public init(seed: UInt64) {
         self.seed = seed
         rng = SplitMix64(seed: seed)
-        let start = Platform(kind: .plain, x: GameWorld.width / 2, y: Self.startTop, w: Self.startWidth)
+        // The run starts on a floor as wide as the game, to get the feel of steering on.
+        let start = Platform(kind: .plain, x: GameWorld.width / 2, y: Self.startTop, w: GameWorld.width)
         platforms = [start]
         lastSolid = start
         fill()
@@ -192,7 +204,7 @@ public struct ScribbleHop: MiniGame {
                Self.distance(x, p.x + s) < (Self.springW + Self.playerW) / 2 {
                 crossed.append((p.y + Self.springH, i, true))
             }
-            if before >= p.y, y <= p.y, Self.distance(x, p.x) < (p.w + Self.playerW) / 2 {
+            if before >= p.y, y <= p.y, Self.distance(x, p.x) < (p.w + Self.playerW) / 2 + Self.landingSlack {
                 crossed.append((p.y, i, false))
             }
         }
@@ -224,13 +236,27 @@ public struct ScribbleHop: MiniGame {
         let w = Self.startWidth + (Self.endWidth - Self.startWidth) * d
         var p = Platform(kind: .plain, x: from.x, y: from.y + gap, w: w)
         let moving = p.y >= Self.movingFrom && Double.random(in: 0..<1, using: &rng) < 0.08 + 0.32 * d
-        let amplitude = moving ? Double.random(in: 20...(36 + 20 * d), using: &rng) : 0
+        // A moving one slides at most as far as can be reached from it at the biggest gap, so that if nothing else
+        // fits, right above the middle of its slide does.
+        let amplitude = moving ? Double.random(in: 16...min(28 + 20 * d, Self.reach(rising: Self.endGap.upperBound) - 1),
+                                               using: &rng) : 0
         // Wherever the player bounces on `from` it lands on the new one, from a platform end to the other's.
-        let limit = Self.reach(rising: gap) - (from.w - w) / 2
+        // From the floor anything goes: the player can bounce on it for as long as it takes to get under the next one.
+        // Low down, the next one is also closer sideways than it has to be.
+        let limit = from.w >= GameWorld.width ? .infinity
+            : Self.reach(rising: gap) * (Self.startSpread + (1 - Self.startSpread) * d) - (from.w - w) / 2
+        // Below the top of a spring's throw, it can also be reached coming down from the throw, so whatever the view
+        // keeps after one, there's a platform to come down on.
+        func fromSpring(_ span: ClosedRange<Double>) -> Bool {
+            guard let spring = lastSpring, p.y < spring.top + Self.springHeight - 2 else { return true }
+            let t = Self.airTime(height: p.y - spring.top, velocity: Self.springVelocity)
+            return Self.farthest(spring.x...spring.x, span) + (Self.springW + Self.playerW) / 2
+                <= Self.sideways(in: t) - Self.reachMargin
+        }
         var placed = false
         for _ in 0..<40 {
             let c = Double.random(in: (w / 2 + amplitude)...(GameWorld.width - w / 2 - amplitude), using: &rng)
-            if Self.farthest(from.span, (c - amplitude)...(c + amplitude)) <= limit {
+            if Self.farthest(from.span, (c - amplitude)...(c + amplitude)) <= limit, fromSpring((c - amplitude)...(c + amplitude)) {
                 p.x = c
                 if moving {
                     p.kind = .moving
@@ -244,21 +270,67 @@ public struct ScribbleHop: MiniGame {
                 break
             }
         }
-        // Rarely nothing fits: right above the middle of the last one's span.
-        if !placed { p.x = (from.span.lowerBound + from.span.upperBound) / 2 }
+        // Rarely nothing fits: right above the middle of the last one's span, or as near toward the spring from
+        // there as it takes.
+        if !placed {
+            let middle = (from.span.lowerBound + from.span.upperBound) / 2
+            p.x = middle
+            if let spring = lastSpring {
+                let toward = Self.shortest(spring.x - middle)
+                for i in 0...10 {
+                    let c = min(max(Self.wrap(middle + toward * Double(i) / 10), w / 2), GameWorld.width - w / 2)
+                    if Self.farthest(from.span, c...c) <= Self.reach(rising: gap) - (from.w - w) / 2, fromSpring(c...c) {
+                        p.x = c
+                        break
+                    }
+                }
+            }
+        }
         if p.kind == .plain, p.y >= Self.springFrom, from.spring == nil,
            Double.random(in: 0..<1, using: &rng) < Self.springChance {
             let room = w / 2 - Self.springW / 2 - 3
             p.spring = Double.random(in: -room...room, using: &rng)
+            lastSpring = (p.x + p.spring!, p.y + Self.springH)
         }
-        // A breaking platform in between, anywhere sideways, more often the higher it gets.
-        if gap >= 18, Double.random(in: 0..<1, using: &rng) < 0.12 + 0.38 * d {
+        // Low down, often another plain one in between, somewhere else sideways, so a miss can still land: it too
+        // is reachable from the last one, and the new one from it. Higher up, a breaking one in between instead,
+        // anywhere sideways, more and more often.
+        var extra = false
+        if gap >= 22, Double.random(in: 0..<1, using: &rng) < Self.extraChance * (1 - d) {
+            let ey = from.y + gap * Double.random(in: 0.4...0.6, using: &rng)
+            for _ in 0..<20 {
+                let ex = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
+                let fromLimit = from.w >= GameWorld.width ? .infinity
+                    : Self.reach(rising: ey - from.y) - (from.w - w) / 2
+                if Self.farthest(from.span, ex...ex) <= fromLimit,
+                   Self.farthest(ex...ex, p.span) <= Self.reach(rising: p.y - ey), isClear(ex, ey, w, besides: p) {
+                    platforms.append(Platform(kind: .plain, x: ex, y: ey, w: w))
+                    extra = true
+                    break
+                }
+            }
+        }
+        if !extra, gap >= 18, Double.random(in: 0..<1, using: &rng) < 0.12 + 0.38 * d {
             let by = from.y + gap * Double.random(in: 0.4...0.6, using: &rng)
-            let bx = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
-            platforms.append(Platform(kind: .breaking, x: bx, y: by, w: w))
+            for _ in 0..<10 {
+                let bx = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
+                if isClear(bx, by, w, besides: p) {
+                    platforms.append(Platform(kind: .breaking, x: bx, y: by, w: w))
+                    break
+                }
+            }
         }
         platforms.append(p)
         lastSolid = p
+    }
+
+    /// Whether a platform `w` wide at (`x`, `y`) keeps clear of the ones near that height (and of `other`, not made
+    /// yet), wherever a moving one slides: none overlap or sit just above or below each other.
+    private func isClear(_ x: Double, _ y: Double, _ w: Double, besides other: Platform) -> Bool {
+        (platforms.suffix(8) + [other]).allSatisfy { o in
+            abs(o.y - y) >= Self.clearance.vertical
+                || Self.distance(x, min(max(x, o.span.lowerBound), o.span.upperBound)) >= (w + o.w) / 2 + Self.clearance.sideways
+        }
     }
 
     static func gapRange(difficulty d: Double) -> ClosedRange<Double> {
@@ -329,7 +401,7 @@ public struct ScribbleHop: MiniGame {
             let left = p.x - p.w / 2, top = p.y - cameraY
             switch p.kind {
             case .plain, .moving:
-                out.append(GameShape(p.kind == .plain ? .block : .accent, x: left, y: top - Self.thickness,
+                out.append(GameShape(p.kind == .plain ? .block : .path, x: left, y: top - Self.thickness,
                                      w: p.w, h: Self.thickness))
             case .breaking:
                 // Three pieces with cracks between, a little out of line; once landed on they drift apart and drop.

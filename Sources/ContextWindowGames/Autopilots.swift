@@ -298,9 +298,13 @@ public enum ScribbleHopAutopilot {
         return v0 * speedUp + ScribbleHop.steerAcceleration * speedUp * speedUp / 2 + ScribbleHop.topSpeed * (t - speedUp)
     }
 
-    /// The center sideways to aim for, or nil if there's no platform left to land on.
+    /// The center sideways to aim for, or nil if there's no platform left to land on. It goes for one above the
+    /// platform it bounced from if one is in reach; otherwise for the nearest sideways above it, to get under it
+    /// (as on the floor at the start), unless it's already falling past them, when it takes any it can reach.
     public static func aim(_ g: ScribbleHop) -> Double? {
         let top = peak(g) - 1
+        let from = top - ScribbleHop.bounceHeight + 3
+        let rising = g.vy > 0
         var best: (value: Double, x: Double)?
         var fallback: (distance: Double, x: Double)?
         for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= g.cameraY + 2 && p.y <= top {
@@ -309,15 +313,24 @@ public enum ScribbleHopAutopilot {
             if let s = p.spring {
                 spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
             }
-            for spot in spots {
+            for var spot in spots {
                 let delta = ScribbleHop.shortest(spot.x - g.x)
                 let need = max(0, abs(delta) - spot.half)
-                if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), spot.value > best?.value ?? -.infinity {
-                    best = (spot.value, spot.x)
+                // Over a wide platform already (the floor): stay put; otherwise come in well inside its end.
+                let inside = max(0, spot.half - 12)
+                spot.x = abs(delta) <= inside ? g.x : ScribbleHop.wrap(spot.x - (delta > 0 ? inside : -inside))
+                let above = p.y > from
+                // Rising, one above the platform it bounced from beats any other.
+                let value = spot.value + (rising && above ? 100_000 : 0)
+                if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), value > best?.value ?? -.infinity {
+                    best = (value, spot.x)
                 }
-                if abs(delta) < fallback?.distance ?? .infinity { fallback = (abs(delta), spot.x) }
+                let rank = abs(delta) + (above ? 0 : 1000)
+                if rank < fallback?.distance ?? .infinity { fallback = (rank, spot.x) }
             }
         }
+        // Rising with none above in reach: get under the nearest one above.
+        if rising, let fallback, fallback.distance < 1000, (best?.value ?? 0) < 100_000 { return fallback.x }
         return best?.x ?? fallback?.x
     }
 

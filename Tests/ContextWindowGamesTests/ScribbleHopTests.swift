@@ -63,11 +63,12 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
 }
 
 @Test func scribbleHopBounceHeightFitsTheView() {
-    #expect(ScribbleHop.bounceHeight > 60 && ScribbleHop.bounceHeight < 75)
+    #expect(ScribbleHop.bounceHeight >= 58 && ScribbleHop.bounceHeight < 75)
     #expect(ScribbleHop.endGap.upperBound < ScribbleHop.bounceHeight - 10)
-    // A bounce from a platform near the bottom peaks a little above the middle, with room for the next ones above.
-    #expect(ScribbleHop.anchor - ScribbleHop.bounceHeight >= 8)
-    #expect(ScribbleHop.anchor < GameWorld.height * 0.6)
+    // At its peak the player sees the platform it bounced from and, low down, the one before that below it.
+    #expect(ScribbleHop.anchor - ScribbleHop.bounceHeight >= ScribbleHop.startGap.upperBound)
+    // Above, the next two platforms are in view: the second is at most two gaps above the one bounced from.
+    #expect(GameWorld.height - ScribbleHop.anchor + ScribbleHop.bounceHeight >= 2 * ScribbleHop.endGap.upperBound)
 }
 
 @Test func scribbleHopHoldingSteersAndLettingGoEasesOff() {
@@ -249,7 +250,7 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     for seed in 1...20 as ClosedRange<UInt64> {
         for p in platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight) where p.y > 30 {
             let isLow = p.y < 600
-            guard isLow || p.y > ScribbleHop.rampHeight + ScribbleHop.startTop else { continue }
+            guard isLow || (p.y > ScribbleHop.rampHeight && p.y < 2 * ScribbleHop.rampHeight - 300) else { continue }
             let solid = p.kind != .breaking ? 1 : 0, moving = p.kind == .moving ? 1 : 0, breaking = p.kind == .breaking ? 1 : 0
             if isLow {
                 low.solid += solid; low.moving += moving; low.breaking += breaking
@@ -258,8 +259,9 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
             }
         }
     }
-    // Per unit of height: 570 low, about 3000 high.
-    let lowDensity = Double(low.solid) / 570, highDensity = Double(high.solid) / 2970
+    // Per unit of height, low (30 to 600) and high (the second `rampHeight`, less the last screens, made only in part).
+    let top = 2 * ScribbleHop.rampHeight - 300
+    let lowDensity = Double(low.solid) / 570, highDensity = Double(high.solid) / (top - ScribbleHop.rampHeight)
     #expect(highDensity < lowDensity * 0.7)
     #expect(Double(high.moving) / Double(high.solid) > 2 * Double(low.moving) / Double(low.solid))
     #expect(Double(high.breaking) / Double(high.solid) > 2 * Double(low.breaking) / Double(low.solid))
@@ -271,14 +273,34 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
 func scribbleHopNextBounceablePlatformIsAlwaysReachable(seed: UInt64) {
     let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
     #expect(solids.count > 100)
-    for (a, b) in zip(solids, solids.dropFirst()) {
+    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
         let rise = b.y - a.y
         #expect(rise > 0 && rise <= ScribbleHop.endGap.upperBound)
         let apart = ScribbleHop.farthest(a.span, b.span) + (a.w - b.w) / 2
-        #expect(apart <= ScribbleHop.reach(rising: rise))
+        #expect(apart <= ScribbleHop.reach(rising: rise), "\(a) -> \(b)")
         for p in [a, b] {
             #expect(p.span.lowerBound >= p.w / 2 && p.span.upperBound <= GameWorld.width - p.w / 2)
         }
+    }
+}
+
+/// After a spring's throw the view has moved up, past the platforms below: one that's still in view can be reached
+/// coming down, from wherever on the spring the throw started.
+@Test(arguments: 1...40 as ClosedRange<UInt64>)
+func scribbleHopSpringAlwaysLeavesAPlatformToComeDownOn(seed: UInt64) {
+    let all = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight)
+    let springs = all.filter { $0.spring != nil && $0.y < 2 * ScribbleHop.rampHeight - 300 }
+    #expect(springs.count >= 3)
+    for s in springs {
+        let x = s.x + s.spring!, top = s.y + ScribbleHop.springH
+        let peak = top + ScribbleHop.springHeight
+        let viewBottom = peak - ScribbleHop.anchor
+        let landable = all.filter { $0.kind != .breaking && $0.y >= viewBottom && $0.y <= peak - 2 }.contains { q in
+            let t = ScribbleHop.airTime(height: q.y - top, velocity: ScribbleHop.springVelocity)
+            return ScribbleHop.farthest(x...x, q.span) + (ScribbleHop.springW + ScribbleHop.playerW) / 2
+                <= ScribbleHop.sideways(in: t)
+        }
+        #expect(landable, "seed \(seed): spring at \(s.y)")
     }
 }
 
@@ -287,7 +309,7 @@ func scribbleHopNextBounceablePlatformIsAlwaysReachable(seed: UInt64) {
 @Test(arguments: 1...10 as ClosedRange<UInt64>)
 func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
     let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
-    for (a, b) in zip(solids, solids.dropFirst()) {
+    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
         var far = (a: a.x, b: b.x, d: -1.0)
         for ax in [a.span.lowerBound, a.span.upperBound] {
             for bx in [b.span.lowerBound, b.span.upperBound] where ScribbleHop.distance(ax, bx) > far.d {
@@ -349,4 +371,36 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
         let above = g.platforms.filter { $0.kind != .breaking && $0.y > ScribbleHop.startTop && $0.y < GameWorld.height }
         #expect(above.count >= 2)
     }
+}
+
+// MARK: Played by a person
+
+/// The difficulty, as `HumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 20–45 s and
+/// rarely end in the first 8 s, a decent player usually lasts a minute or more, and not steering, or holding one arrow
+/// down, climbs far less.
+@Test func scribbleHopSuitsAPersonsPlaying() {
+    let seeds = Array(1...30 as ClosedRange<UInt64>)
+    func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
+    let novice = seeds.map { seed in
+        var player = HumanPlayer(skill: .novice, seed: seed)
+        return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
+    }
+    let decent = seeds.map { seed in
+        var player = HumanPlayer(skill: .decent, seed: seed)
+        return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
+    }
+    #expect((20...45).contains(median(novice.map(\.seconds))))
+    #expect(novice.filter { $0.seconds < 8 }.count <= 5)
+    #expect(median(decent.map(\.seconds)) >= 60)
+
+    let still = seeds.map { seed in playRun(seed: seed, limit: 60) { g, _ in if !g.isStarted { g.press() } } }
+    let leaning = seeds.map { seed in
+        playRun(seed: seed, limit: 60) { g, _ in
+            if !g.isStarted { g.press() }
+            g.arrow(.right)
+        }
+    }
+    let noviceScore = median(novice.map { Double($0.score) })
+    #expect(median(still.map { Double($0.score) }) < noviceScore / 5)
+    #expect(median(leaning.map { Double($0.score) }) < noviceScore / 5)
 }
