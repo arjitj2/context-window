@@ -16,6 +16,7 @@ public enum Autopilot {
         case var g as Meter: MeterAutopilot.drive(&g); game = g
         case var g as Flip: FlipAutopilot.drive(&g); game = g
         case var g as RailwayRunners: RailwayRunnersAutopilot.drive(&g); game = g
+        case var g as LittleFeathers: LittleFeathersAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -267,6 +268,46 @@ public enum RailwayRunnersAutopilot {
             game.arrow(.down)
         } else if shouldJump(game) {
             game.press()
+        }
+    }
+}
+
+/// Dives down every slope and lets go on the way up, so the hills throw the bird. In the air it tries diving now
+/// or after a few moments' more gliding, and picks whichever lands it fastest along the hill.
+public enum LittleFeathersAutopilot {
+    /// Frames of gliding before the dive, for each plan tried in the air (`nil`: glide all the way down).
+    static let plans: [Int?] = [0, 4, 8, 12, 18, 24, 32, 44, nil]
+
+    /// The bird's speed along the hill just after it lands, gliding `glide` frames (all the way if nil) and then
+    /// diving (a smooth landing's boost and a hard one's penalty included).
+    static func landingSpeed(_ game: LittleFeathers, glide: Int?) -> Double {
+        var g = game
+        var frame = 0
+        while !g.onGround, frame < 240 {
+            g.holding = glide.map { frame >= $0 } ?? false
+            g.step(dt: 1.0 / 60)
+            frame += 1
+            if g.isOver { return 0 }
+        }
+        return g.speed
+    }
+
+    public static func shouldHold(_ game: LittleFeathers) -> Bool {
+        if game.onGround { return game.slope(at: game.x) < 0 }
+        // The longest glide that lands about as fast as the best plan: higher flights, same speed.
+        let speeds = plans.map { landingSpeed(game, glide: $0) }
+        let best = speeds.max() ?? 0
+        return plans[speeds.lastIndex { $0 >= best - 1 } ?? 0] == 0
+    }
+
+    public static func drive(_ game: inout LittleFeathers) {
+        guard !game.isOver else { return }
+        guard game.isStarted else { return game.press() }
+        let hold = shouldHold(game)
+        if hold, !game.holding {
+            game.press()
+        } else if !hold, game.holding {
+            game.release()
         }
     }
 }
