@@ -74,7 +74,7 @@ That clock counts how long your agents have been idle, waiting on you. It starts
 |---|---|---|
 | **Space** | Game showing, you haven't typed since it appeared, the message box is empty | Takes the keyboard and plays (jump, drop, flap, rise, reverse, stop, flip). Space is the only key that plays, apart from the arrows on Railway Runners. On Sudoku, Minesweeper, Chess and Merge it only takes the keyboard. |
 | **Tab / ⇧Tab** | The panel has the keyboard | Switches to the next / previous game (Runner, Stacker, Flap, Cave, Orbit, Meter, Flip, Railway Runners, Sudoku, Minesweeper, Chess, Merge). A run in progress pauses where you left it; coming back shows it frozen, and Space continues it. Sudoku, Minesweeper, Chess and Merge are always kept as you left them. |
-| **← → ↑ ↓** | The panel has the keyboard, on Railway Runners | ←/→ move one lane left / right, ↑ jumps (like Space) and ↓ rolls. Holding an arrow acts once; a paused run waits for Space |
+| **← → ↑ ↓** | The panel has the keyboard, on Railway Runners | ←/→ move one lane left / right, ↑ jumps (like Space) and ↓ rolls. Holding an arrow acts once; a paused run waits for Space. Arcade games can also act for as long as an arrow is held; switching games or the panel losing the keyboard lets go of every arrow. |
 | **[ / ]** | The panel has the keyboard | Moves the selection to the row above / below in the status list, scrolling it to keep the selection visible |
 | **↩ Enter** | The panel has the keyboard | Goes to the conversation marked ↩ in the list |
 | **Esc** | The panel has the keyboard | Not this turn: hides the game until you send that thread its next prompt |

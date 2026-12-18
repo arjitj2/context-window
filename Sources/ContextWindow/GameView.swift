@@ -90,6 +90,7 @@ final class GameView: NSView {
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 for board in self.boards { board.game.leave(now: Date()) }
+                self.releaseArrows()
                 self.needsDisplay = true
             },
         ]
@@ -253,10 +254,20 @@ final class GameView: NSView {
 
     override func keyUp(with event: NSEvent) {
         if event.keyCode == 49, current < games.count, !rotation.isPaused(current) { games[current].release() }
+        if current < games.count, games[current].usesArrows, let arrow = MiniGameKeys.arrow(keyCode: event.keyCode) {
+            games[current].arrowReleased(arrow)
+        }
+    }
+
+    /// Lets go of every arrow in the current arcade game, before leaving it, so nothing stays held.
+    private func releaseArrows() {
+        guard current < games.count, games[current].usesArrows else { return }
+        for arrow in ArrowKey.allCases { games[current].arrowReleased(arrow) }
     }
 
     func switchGame(by delta: Int) {
         board?.game.leave(now: Date())
+        releaseArrows()
         if delta >= 0 { rotation.next() } else { rotation.previous() }
         if let board {
             // A board game has no run to pause: it's saved as it is, and is back the moment it's shown.
