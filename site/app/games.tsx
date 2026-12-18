@@ -56,6 +56,12 @@ const quick: Game[] = [
     image: "/games/railwayrunners.png",
     alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
   },
+  {
+    name: "Little Feathers",
+    line: "Hold Space to dive down the hills, let go to be thrown into the air, and stay ahead of nightfall.",
+    image: "/games/littlefeathers.png",
+    alt: "Little Feathers: a small bird thrown high off a hill, then diving down onto the next slope",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [

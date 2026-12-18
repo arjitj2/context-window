@@ -32,8 +32,8 @@ enum GameStills {
         let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess),
                                                        MergePanelBoard(merge)])
         gameView.forcePlaying = true
-        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, SudokuGame.title, MinesweeperGame.title,
-                           ChessGame.title, MergeGame.title].first(where: { Self.key($0) == Self.key(name) }),
+        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, LittleFeathers.title,
+                           SudokuGame.title, MinesweeperGame.title, ChessGame.title, MergeGame.title].first(where: { Self.key($0) == Self.key(name) }),
               gameView.show(title) else { return nil }
 
         // The panel at the current game's height with no status list under it; only the game is kept. It's made

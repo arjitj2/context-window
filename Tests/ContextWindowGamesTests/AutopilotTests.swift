@@ -65,6 +65,49 @@ func railwayRunnersAutopilotLastsAtTopSpeed(seed: UInt64) {
     #expect(!game.isOver)
 }
 
+/// Little Feathers' clip runs from 10.2 s to 15.7 s (scripts/render-game-clips.sh).
+private let littleFeathersClipEnd = 15.7
+
+@Test(arguments: 1...20)
+func littleFeathersAutopilotOutlastsTheClip(seed: UInt64) {
+    let game = play(LittleFeathers(seed: seed), seconds: littleFeathersClipEnd)
+    #expect(!game.isOver)
+    #expect(game.score >= 400)
+}
+
+/// Run to the end (or two minutes): the autopilot's score, then holding Space all the time, then never.
+private func littleFeathersScores(seed: UInt64) -> (auto: Int, held: Int, never: Int) {
+    func lazy(hold: Bool) -> Int {
+        var g = LittleFeathers(seed: seed)
+        g.press()
+        if hold { g.press() }
+        for _ in 0..<7200 where !g.isOver { g.step(dt: 1.0 / 60) }
+        return g.score
+    }
+    var game: any MiniGame = LittleFeathers(seed: seed)
+    for _ in 0..<7200 where !game.isOver {
+        Autopilot.drive(&game)
+        game.step(dt: 1.0 / 60)
+    }
+    return (game.score, lazy(hold: true), lazy(hold: false))
+}
+
+@Test(arguments: 1...20)
+func littleFeathersAutopilotBeatsHoldingAlwaysOrNever(seed: UInt64) {
+    let s = littleFeathersScores(seed: seed)
+    #expect(s.auto > 3 * max(s.held, s.never))
+}
+
+@Test func littleFeathersAutopilotDivesDownhillAndLetsGoUphill() {
+    var g = LittleFeathers(seed: 1)
+    g.press()
+    g.humps = [LittleFeathers.Hump(x0: -200, x1: 200, y0: 90, y1: 10), LittleFeathers.Hump(x0: 200, x1: 600, y0: 10, y1: 90)]
+    g.x = 100
+    #expect(LittleFeathersAutopilot.shouldHold(g))
+    g.x = 300
+    #expect(!LittleFeathersAutopilot.shouldHold(g))
+}
+
 @Test(arguments: 1...20)
 func flipAutopilotClearsObstacles(seed: UInt64) {
     let game = play(Flip(seed: seed), seconds: clipMargin)
