@@ -33,10 +33,11 @@ from_of() {
     flip)    echo 1.0 ;;   # the first obstacles are close
     railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
     littlefeathers) echo 10.2 ;;   # thrown high off a hill, then diving onto the next downslope
+    spiraldrop) echo 46.5 ;;   # deep in the tower, falling through and smashing a level
   esac
 }
 GAMES=("$@")
-[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip railwayrunners littlefeathers)
+[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip railwayrunners littlefeathers spiraldrop)
 
 scripts/build-app.sh
 

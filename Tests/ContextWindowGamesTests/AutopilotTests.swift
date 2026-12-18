@@ -108,6 +108,14 @@ func littleFeathersAutopilotBeatsHoldingAlwaysOrNever(seed: UInt64) {
     #expect(!LittleFeathersAutopilot.shouldHold(g))
 }
 
+/// Through its clip (scripts/render-game-clips.sh plays it from 46.5 s, deep in the tower, for 5.5 s).
+@Test(arguments: 1...20)
+func spiralDropAutopilotTurnsToTheGaps(seed: UInt64) {
+    let game = play(SpiralDrop(seed: seed), seconds: 46.5 + 5.5)
+    #expect(!game.isOver)
+    #expect(game.score >= 40)
+}
+
 @Test(arguments: 1...20)
 func flipAutopilotClearsObstacles(seed: UInt64) {
     let game = play(Flip(seed: seed), seconds: clipMargin)

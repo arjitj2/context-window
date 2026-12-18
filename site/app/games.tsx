@@ -62,6 +62,12 @@ const quick: Game[] = [
     image: "/games/littlefeathers.png",
     alt: "Little Feathers: a small bird thrown high off a hill, then diving down onto the next slope",
   },
+  {
+    name: "Spiral Drop",
+    line: "Turn the tower to drop the ball through the gaps. Land on orange and it's over; fall three in a row to smash the next.",
+    image: "/games/spiraldrop.png",
+    alt: "Spiral Drop: a ball bouncing down a tower of rings with gaps and orange pieces, smashing through a level",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [
