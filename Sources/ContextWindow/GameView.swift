@@ -381,38 +381,57 @@ final class GameView: NSView {
     }
 
     /// Where the list of games is drawn: a card over the game area, and one rect per game, in rotation order.
-    private func menuLayout(_ menu: GameMenu) -> (card: NSRect, cells: [NSRect], fontSize: CGFloat) {
+    /// How the list of games is set: name size, row height and the spacing around the dot and pill.
+    struct MenuStyle {
+        let fontSize: CGFloat, rowHeight: CGFloat, pad: CGFloat
+        let dot: CGFloat, dotGap: CGFloat, pillPad: CGFloat, pillHeight: CGFloat, columnGap: CGFloat
+        /// Where a name starts in its cell: after the pill's padding, the dot and the gap after it.
+        var textInset: CGFloat { pillPad + dot + dotGap }
+    }
+
+    /// The list's looks, roomiest first; it uses the first one that fits the game area both ways.
+    private static let menuStyles = [
+        MenuStyle(fontSize: 12, rowHeight: 22, pad: 6, dot: 5, dotGap: 5, pillPad: 8, pillHeight: 19, columnGap: 2),
+        MenuStyle(fontSize: 11, rowHeight: 22, pad: 6, dot: 5, dotGap: 5, pillPad: 8, pillHeight: 19, columnGap: 2),
+        MenuStyle(fontSize: 11, rowHeight: 19, pad: 4, dot: 5, dotGap: 4, pillPad: 7, pillHeight: 17, columnGap: 1),
+        MenuStyle(fontSize: 10, rowHeight: 19, pad: 4, dot: 5, dotGap: 4, pillPad: 6, pillHeight: 16, columnGap: 0),
+        MenuStyle(fontSize: 10, rowHeight: 17, pad: 3, dot: 4, dotGap: 3, pillPad: 5, pillHeight: 15, columnGap: 0),
+    ]
+
+    /// Where the list of games is drawn: a card over the game area, and one rect per game, in rotation order.
+    private func menuLayout(_ menu: GameMenu) -> (card: NSRect, cells: [NSRect], style: MenuStyle) {
         let area = gameRect
-        let rowHeight: CGFloat = 22, pad: CGFloat = 6
-        // Each column is as wide as its longest name in bold (the highlighted look), after the dot's room, and
-        // the card fits the game area: the names are 12 pt, or 11 pt when that's too wide.
-        func columnWidths(_ size: CGFloat) -> [CGFloat] {
-            let bold = textAttributes(size: size, weight: .bold, color: .labelColor)
+        // Each column is as wide as its longest name in bold (the highlighted look), after the dot's room.
+        func columnWidths(_ style: MenuStyle) -> [CGFloat] {
+            let bold = textAttributes(size: style.fontSize, weight: .bold, color: .labelColor)
             var widths = [CGFloat](repeating: 0, count: GameMenu.columns)
             for i in 0..<menu.count where i < titles.count {
                 let text = ceil((titles[i] as NSString).size(withAttributes: bold).width)
                 widths[i % GameMenu.columns] = max(widths[i % GameMenu.columns],
-                                                   Self.menuTextInset + text + Self.menuPillPad + Self.menuColumnGap)
+                                                   style.textInset + text + style.pillPad + style.columnGap)
             }
             return widths
         }
-        var fontSize: CGFloat = 12
-        var widths = columnWidths(fontSize)
-        if widths.reduce(0, +) + 2 * pad > area.width {
-            fontSize = 11
-            widths = columnWidths(fontSize)
+        func size(_ style: MenuStyle, _ widths: [CGFloat]) -> NSSize {
+            NSSize(width: widths.reduce(0, +) + 2 * style.pad, height: CGFloat(menu.rows) * style.rowHeight + 2 * style.pad)
+        }
+        var style = Self.menuStyles[Self.menuStyles.count - 1]
+        var widths = columnWidths(style)
+        for candidate in Self.menuStyles {
+            let w = columnWidths(candidate), s = size(candidate, w)
+            if s.width <= area.width, s.height <= area.height { style = candidate; widths = w; break }
         }
         var lefts: [CGFloat] = [0]
         for w in widths.dropLast() { lefts.append(lefts[lefts.count - 1] + w) }
-        let w = widths.reduce(0, +) + 2 * pad
-        let h = CGFloat(menu.rows) * rowHeight + 2 * pad
-        let card = NSRect(x: (area.midX - w / 2).rounded(), y: (area.midY - h / 2).rounded(), width: w, height: h)
+        let cardSize = size(style, widths)
+        let card = NSRect(x: (area.midX - cardSize.width / 2).rounded(), y: (area.midY - cardSize.height / 2).rounded(),
+                          width: cardSize.width, height: cardSize.height)
         let cells = (0..<menu.count).map { i in
-            NSRect(x: card.minX + pad + lefts[i % GameMenu.columns],
-                   y: card.maxY - pad - CGFloat(i / GameMenu.columns + 1) * rowHeight,
-                   width: widths[i % GameMenu.columns], height: rowHeight)
+            NSRect(x: card.minX + style.pad + lefts[i % GameMenu.columns],
+                   y: card.maxY - style.pad - CGFloat(i / GameMenu.columns + 1) * style.rowHeight,
+                   width: widths[i % GameMenu.columns], height: style.rowHeight)
         }
-        return (card, cells, fontSize)
+        return (card, cells, style)
     }
 
     private func drawMenu(_ menu: GameMenu) {
@@ -425,41 +444,35 @@ final class GameView: NSView {
         card.stroke()
         for (i, cell) in layout.cells.enumerated() where i < titles.count {
             let selected = i == menu.highlighted
-            let attributes = textAttributes(size: layout.fontSize, weight: selected ? .bold : .regular,
+            let style = layout.style
+            let attributes = textAttributes(size: style.fontSize, weight: selected ? .bold : .regular,
                                             color: selected ? .labelColor : .secondaryLabelColor)
             let title = titles[i] as NSString
             let size = title.size(withAttributes: attributes)
-            let textX = cell.minX + Self.menuTextInset
+            let textX = cell.minX + style.textInset
             // Names line up in each column, leaving room before them for the dot of the game you're on.
-            let dotX = textX - Self.menuDotGap - Self.menuDot
+            let dotX = textX - style.dotGap - style.dot
             if selected {
                 // The pill hugs what's in it, the dot (on the game you're on) and the name, with the same
                 // padding on both sides, centered on the row.
-                let left = (i == menu.current ? dotX : textX) - Self.menuPillPad
-                let right = textX + ceil(size.width) + Self.menuPillPad
-                let pill = NSRect(x: left, y: cell.midY - Self.menuPillHeight / 2, width: right - left,
-                                  height: Self.menuPillHeight)
+                let left = (i == menu.current ? dotX : textX) - style.pillPad
+                let right = textX + ceil(size.width) + style.pillPad
+                let pill = NSRect(x: left, y: cell.midY - style.pillHeight / 2, width: right - left,
+                                  height: style.pillHeight)
                 NSColor.white.withAlphaComponent(0.14).setFill()
-                NSBezierPath(roundedRect: pill, xRadius: Self.menuPillHeight / 2, yRadius: Self.menuPillHeight / 2).fill()
+                NSBezierPath(roundedRect: pill, xRadius: style.pillHeight / 2, yRadius: style.pillHeight / 2).fill()
             }
             if i == menu.current {
                 NSColor.controlAccentColor.setFill()
-                NSBezierPath(ovalIn: NSRect(x: dotX, y: cell.midY - Self.menuDot / 2, width: Self.menuDot,
-                                            height: Self.menuDot)).fill()
+                NSBezierPath(ovalIn: NSRect(x: dotX, y: cell.midY - style.dot / 2, width: style.dot,
+                                            height: style.dot)).fill()
             }
             // Centered on the row by the letters' own height (cap height), not the font's line box.
-            let font = attributes[.font] as? NSFont ?? .systemFont(ofSize: layout.fontSize)
+            let font = attributes[.font] as? NSFont ?? .systemFont(ofSize: style.fontSize)
             let baseline = cell.midY - font.capHeight / 2
             title.draw(at: NSPoint(x: textX, y: baseline + font.descender), withAttributes: attributes)
         }
     }
-
-    /// The list's cells: the name starts `menuTextInset` into its cell, after a `menuDot` dot and `menuDotGap`;
-    /// the highlight is a `menuPillHeight` pill padded `menuPillPad` on both sides of what's in it.
-    private static let menuDot: CGFloat = 5, menuDotGap: CGFloat = 5, menuPillPad: CGFloat = 8, menuPillHeight: CGFloat = 19
-    /// Space between one column's pill and the next column's.
-    private static let menuColumnGap: CGFloat = 2
-    private static let menuTextInset: CGFloat = menuPillPad + menuDot + menuDotGap
 
     /// The keys line while the list of games is open.
     private static let menuKeyHints = [KeyHint("↑↓←→", "pick"), KeyHint("let go of tab", "play"), KeyHint("esc", "close")]

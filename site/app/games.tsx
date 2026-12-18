@@ -126,7 +126,7 @@ export function Games() {
     <section className="section games" aria-labelledby="games-title">
       <header className="section-head">
         <h2 id="games-title">
-          Twelve small games, <em>one key away.</em>
+          Sixteen small games, <em>one key away.</em>
         </h2>
       </header>
 
@@ -146,7 +146,7 @@ export function Games() {
           <li className="game game-tab">
             <kbd className="tab-key">tab</kbd>
             <p>
-              Tap Tab to switch games, or hold it to pick one from a list of all twelve. A run you
+              Tap Tab to switch games, or hold it to pick one from a list of all sixteen. A run you
               leave stays paused where it was, and your best score in each is kept.
             </p>
           </li>
