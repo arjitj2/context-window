@@ -163,3 +163,31 @@ func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
     #expect(roofTime >= 4)
     #expect(coins >= 20)
 }
+
+@Test(arguments: 1...20)
+func jaywalkAvenueAutopilotCrossesTheStreet(seed: UInt64) {
+    let game = play(JaywalkAvenue(seed: seed), seconds: clipMargin)
+    #expect(!game.isOver)
+    #expect(game.score >= 20)
+}
+
+/// Well past the clip and into the harder columns.
+@Test(arguments: 1...10)
+func jaywalkAvenueAutopilotLastsHalfAMinute(seed: UInt64) {
+    let game = play(JaywalkAvenue(seed: seed), seconds: 30)
+    #expect(!game.isOver)
+    #expect(game.score >= 60)
+}
+
+@Test func jaywalkAvenueAutopilotSeesDeadEndsBetweenTrees() {
+    var g = JaywalkAvenue(seed: 1)
+    g.press()
+    g.columns = g.columns.map { _ in JaywalkAvenue.Column(terrain: .grass) }
+    #expect(JaywalkAvenueAutopilot.rowsToWayOn(g) == 0)
+    // The cell ahead is open, but the one after it is a tree with trees above and below: a dead end.
+    let c = JaywalkAvenue.startColumn, r = JaywalkAvenue.startRow
+    g.columns[c + 1].blocked[r + 1] = true
+    g.columns[c + 1].blocked[r - 1] = true
+    g.columns[c + 2].blocked[r] = true
+    #expect(JaywalkAvenueAutopilot.rowsToWayOn(g) == 2)
+}

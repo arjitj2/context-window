@@ -32,10 +32,11 @@ from_of() {
     meter)   echo 0.3 ;;   # the needle heads for the first zone
     flip)    echo 1.0 ;;   # the first obstacles are close
     railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
+    jaywalkavenue) echo 3.0 ;;   # roads, a river and rails in view
   esac
 }
 GAMES=("$@")
-[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip railwayrunners)
+[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip railwayrunners jaywalkavenue)
 
 scripts/build-app.sh
 
