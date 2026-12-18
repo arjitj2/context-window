@@ -15,7 +15,7 @@ public enum Autopilot {
         case var g as Orbit: OrbitAutopilot.drive(&g); game = g
         case var g as Meter: MeterAutopilot.drive(&g); game = g
         case var g as Flip: FlipAutopilot.drive(&g); game = g
-        case var g as LaneRunner: LaneRunnerAutopilot.drive(&g); game = g
+        case var g as RailwayRunners: RailwayRunnersAutopilot.drive(&g); game = g
         default: break
         }
     }
@@ -157,8 +157,9 @@ public enum FlipAutopilot {
 }
 
 /// Moves off a track when a train on it is getting close, to the track whose next train is furthest off,
-/// jumps hurdles so they pass under the middle of the jump, and rolls under gates. It never uses ramps.
-public enum LaneRunnerAutopilot {
+/// jumps hurdles so they pass under the middle of the jump, and rolls under gates. It takes every roof run:
+/// lines up with the ramp, then steps across or jumps from roof to roof until the run ends.
+public enum RailwayRunnersAutopilot {
     /// Change tracks when the train ahead is this close (s), and treat a track as safe to cross when its
     /// train is at least `crossTime` s away.
     static let react = 0.75, crossTime = 0.3
@@ -168,17 +169,17 @@ public enum LaneRunnerAutopilot {
     static let rollLead = 0.15
 
     /// How far off (depth) the next train on `lane` is: 0 if one is alongside the player now, infinity if none.
-    static func trainAhead(_ game: LaneRunner, lane: Int) -> Double {
+    static func trainAhead(_ game: RailwayRunners, lane: Int) -> Double {
         game.obstacles.filter { $0.kind == .train && $0.lane == lane && $0.z + $0.depth > -4 }
-            .map { max(0, $0.z - LaneRunner.playerDepth) }.min() ?? .infinity
+            .map { max(0, $0.z - RailwayRunners.playerDepth) }.min() ?? .infinity
     }
 
     /// The direction to move now (-1 left, +1 right), or nil to stay.
-    public static func steer(_ game: LaneRunner) -> Int? {
+    public static func steer(_ game: RailwayRunners) -> Int? {
         let here = trainAhead(game, lane: game.lane)
         guard here < game.speed * react else { return nil }
         var best: (lane: Int, ahead: Double)?
-        for lane in 0..<LaneRunner.lanes where lane != game.lane {
+        for lane in 0..<RailwayRunners.lanes where lane != game.lane {
             // Two tracks over means crossing the middle one, which has to be clear for a moment.
             if abs(lane - game.lane) == 2, trainAhead(game, lane: 1) < game.speed * crossTime { continue }
             let ahead = trainAhead(game, lane: lane)
@@ -188,30 +189,80 @@ public enum LaneRunnerAutopilot {
     }
 
     /// The next obstacle of `kind` the player is heading into: on their track, or one they're crossing.
-    private static func inTheWay(_ game: LaneRunner, _ kind: LaneRunner.Kind) -> [LaneRunner.Obstacle] {
+    private static func inTheWay(_ game: RailwayRunners, _ kind: RailwayRunners.Kind) -> [RailwayRunners.Obstacle] {
         game.obstacles.filter { o in
             o.kind == kind && o.z + o.depth > 0
-                && (o.lane == game.lane || abs(game.x - LaneRunner.laneX(o.lane)) < (game.width + o.width) / 2)
+                && (o.lane == game.lane || abs(game.x - RailwayRunners.laneX(o.lane)) < (game.width + o.width) / 2)
         }
     }
 
-    public static func shouldJump(_ game: LaneRunner) -> Bool {
+    public static func shouldJump(_ game: RailwayRunners) -> Bool {
         guard game.isOnSurface else { return false }
         return inTheWay(game, .hurdle).contains { o in
-            let middle = o.z - LaneRunner.playerDepth + (o.depth + LaneRunner.playerDepth) / 2
+            let middle = o.z - RailwayRunners.playerDepth + (o.depth + RailwayRunners.playerDepth) / 2
             return middle <= game.speed * aimTime
         }
     }
 
-    public static func shouldRoll(_ game: LaneRunner) -> Bool {
+    public static func shouldRoll(_ game: RailwayRunners) -> Bool {
         guard !game.isRolling else { return false }
-        return inTheWay(game, .gate).contains { $0.z - LaneRunner.playerDepth <= game.speed * rollLead }
+        return inTheWay(game, .gate).contains { $0.z - RailwayRunners.playerDepth <= game.speed * rollLead }
     }
 
-    public static func drive(_ game: inout LaneRunner) {
+    /// Head for a ramp once its foot is this close (s).
+    static let rampLead = 1.2
+    /// On a roof, jump this long (s) before its end when the next train is in the same lane.
+    static let roofJumpLead = 0.06
+
+    /// The ramp of a roof run that's under the player or coming up, when no other train stands in the way: on the
+    /// lanes between the player and the ramp, before the ramp's foot.
+    static func rampAhead(_ game: RailwayRunners) -> RailwayRunners.Obstacle? {
+        guard let ramp = game.obstacles.first(where: {
+            $0.ramp && $0.z > 0
+                && $0.z - RailwayRunners.rampLength - RailwayRunners.playerDepth < game.speed * rampLead
+        }) else { return nil }
+        let foot = ramp.z - RailwayRunners.rampLength
+        let lanes = min(game.lane, ramp.lane)...max(game.lane, ramp.lane)
+        let blocked = game.obstacles.contains {
+            $0.kind == .train && $0.chain == 0 && lanes.contains($0.lane) && $0.z < foot && $0.z + $0.depth > -4
+        }
+        return blocked ? nil : ramp
+    }
+
+    /// Up at roof height (above any jump from the track): ride the roof run. Returns false on the ground.
+    static func rideRoofs(_ game: inout RailwayRunners) -> Bool {
+        guard game.y >= RailwayRunners.trainH - RailwayRunners.step - 1 else { return false }
+        guard game.isOnSurface else { return true }   // jumping a gap: wait to land
+        let mid = RailwayRunners.playerDepth / 2
+        let trains = game.obstacles.filter { $0.chain > 0 }.sorted { $0.z < $1.z }
+        guard let here = trains.first(where: { $0.lane == game.lane && $0.z <= mid && mid <= $0.z + $0.depth })
+        else { return true }
+        let next = trains.first { $0.chain == here.chain && $0.z > here.z }
+        if let next, next.lane != here.lane, next.z <= mid {
+            game.arrow(next.lane > game.lane ? .right : .left)
+        } else if let next, next.lane == here.lane, here.z + here.depth - mid < game.speed * roofJumpLead {
+            game.press()
+        }
+        return true
+    }
+
+    public static func drive(_ game: inout RailwayRunners) {
         guard !game.isOver else { return }
         guard game.isStarted else { return game.press() }
-        if let direction = steer(game) { game.arrow(direction > 0 ? .right : .left) }
+        if rideRoofs(&game) { return }
+        if let ramp = rampAhead(game) {
+            // Line up with the ramp one lane at a time, while the lane moved into has no train close by.
+            if ramp.lane != game.lane {
+                let toward = ramp.lane > game.lane ? 1 : -1
+                if trainAhead(game, lane: game.lane + toward) > game.speed * crossTime {
+                    game.arrow(toward > 0 ? .right : .left)
+                } else if let direction = steer(game) {
+                    game.arrow(direction > 0 ? .right : .left)
+                }
+            }
+        } else if let direction = steer(game) {
+            game.arrow(direction > 0 ? .right : .left)
+        }
         if shouldRoll(game) {
             game.arrow(.down)
         } else if shouldJump(game) {

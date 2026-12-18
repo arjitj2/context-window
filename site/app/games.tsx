@@ -50,6 +50,12 @@ const quick: Game[] = [
     image: "/games/flip.png",
     alt: "Flip: the player flipping between floor and ceiling past obstacles",
   },
+  {
+    name: "Railway Runners",
+    line: "Switch lanes past the trains, jump and roll, and take the ramps up to run the coin-lined roofs.",
+    image: "/games/railwayrunners.png",
+    alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
+  },
 ];
 
 const longer: (Game & { detail: string })[] = [
@@ -74,6 +80,13 @@ const longer: (Game & { detail: string })[] = [
     image: "/games/chess.png",
     alt: "A chess puzzle with the white bishop picked up and its moves marked",
   },
+  {
+    name: "Merge",
+    detail: "4×4",
+    line: "Slide the tiles and equal ones merge, 2 into 4 into 8, on toward 2048. One move per thought, and ⌘Z takes one back.",
+    image: "/games/merge.png",
+    alt: "Merge: a 4×4 board of numbered tiles, the biggest a 64",
+  },
 ];
 
 /** A longer game's still: the board games are 560×500 at 2x. */
@@ -89,14 +102,14 @@ export function Games() {
     <section className="section games" aria-labelledby="games-title">
       <header className="section-head">
         <h2 id="games-title">
-          Ten small games, <em>one key away.</em>
+          Twelve small games, <em>one key away.</em>
         </h2>
       </header>
 
       <div className="game-group">
         <div className="game-group-head">
           <h3>Quick games</h3>
-          <p>One key. A run lasts seconds.</p>
+          <p>A key or two. A run lasts seconds.</p>
         </div>
         <ul className="game-grid game-grid-quick">
           {quick.map((g) => (

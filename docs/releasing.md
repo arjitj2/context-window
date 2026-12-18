@@ -175,14 +175,14 @@ The quick games' clips, `<game>.mp4` with `<game>.png` as the poster, come from:
 scripts/render-game-clips.sh [game …]
 ```
 
-It runs each quick game with `--autopilot 1 --from <seconds> --at <seconds> --frames <folder>`, which writes one numbered PNG per step from `--from` to `--at`. The autopilots (`Autopilot` in `ContextWindowGames`, one per game, tested to outlast the clip on every seed they're tested with) press Space the way a steady player would. Each clip is 5 s of play from a moment the script picks per game; the half second played after it is cross-faded over its start, so the loop has no cut. The clip is H.264 at 60 fps (`yuv420p`, CRF 26, `+faststart`, no audio), tens of KB each, and the poster is its first frame, reduced to a 64-color palette.
+It runs each quick game with `--autopilot 1 --from <seconds> --at <seconds> --frames <folder>`, which writes one numbered PNG per step from `--from` to `--at`. The autopilots (`Autopilot` in `ContextWindowGames`, one per game, tested to outlast the clip on every seed they're tested with) press the keys the way a steady player would; Railway Runners' also takes the roof runs, and its clip starts just before one. Each clip is 5 s of play from a moment the script picks per game; the half second played after it is cross-faded over its start, so the loop has no cut. The clip is H.264 at 60 fps (`yuv420p`, CRF 26, `+faststart`, no audio), tens of KB each, and the poster is its first frame, reduced to a 64-color palette.
 
-The longer games' stills, `sudoku.png`, `minesweeper.png` and `chess.png`, come from:
+The longer games' stills, `sudoku.png`, `minesweeper.png`, `chess.png` and `merge.png`, come from:
 
 ```bash
 scripts/render-game-stills.sh
 ```
 
-It runs each board game as `--demo-still <game> --out <file>`. The board games are set up from fixed seeds: Sudoku part filled with pencil marks, Minesweeper opened from its start with two flags, Chess with the piece to move picked up. The three share one 560×500 frame, and each is reduced to a 64-color palette with `ffmpeg`.
+It runs each board game as `--demo-still <game> --out <file>`. The board games are set up from fixed seeds: Sudoku part filled with pencil marks, Minesweeper opened from its start with two flags, Chess with the piece to move picked up, Merge 90 slides in. The four share one 560×500 frame, and each is reduced to a 64-color palette with `ffmpeg`.
 
 On the site, a quick game's card shows the poster and plays the muted clip while the pointer is over the card on a wide screen with a mouse, and while the card is in view on touch or narrow screens. With reduced motion it stays on the poster.
