@@ -30,7 +30,8 @@ final class GameView: NSView {
     private var isPlaying: Bool { forcePlaying || window?.isKeyWindow == true }
 
     /// The arcade games, then the board games (Sudoku, Minesweeper, Chess) at the end of the rotation.
-    private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1)]
+    private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1),
+                                         RailwayRunners(seed: 1)]
     /// The board games, in rotation order after the arcade games. They take the keyboard and mouse, have no run
     /// to pause (each keeps its board as you left it), and make the panel taller. Set by the app at init.
     private let boards: [PanelBoard]
@@ -89,6 +90,7 @@ final class GameView: NSView {
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 for board in self.boards { board.game.leave(now: Date()) }
+                self.releaseArrows()
                 self.needsDisplay = true
             },
         ]
@@ -143,7 +145,14 @@ final class GameView: NSView {
         case .pickDown: onMoveSelection?(1)
         case .go: onReturn?()
         case .back: onEscape?()
-        case nil: super.keyDown(with: event)
+        case nil:
+            // The arrows in an arcade game that uses them (Railway Runners). A paused run waits for Space; holding an
+            // arrow acts once.
+            if current < games.count, games[current].usesArrows, let arrow = MiniGameKeys.arrow(keyCode: event.keyCode) {
+                if !event.isARepeat, !rotation.isPaused(current) { games[current].arrow(arrow) }
+            } else {
+                super.keyDown(with: event)
+            }
         }
         needsDisplay = true
     }
@@ -245,10 +254,20 @@ final class GameView: NSView {
 
     override func keyUp(with event: NSEvent) {
         if event.keyCode == 49, current < games.count, !rotation.isPaused(current) { games[current].release() }
+        if current < games.count, games[current].usesArrows, let arrow = MiniGameKeys.arrow(keyCode: event.keyCode) {
+            games[current].arrowReleased(arrow)
+        }
+    }
+
+    /// Lets go of every arrow in the current arcade game, before leaving it, so nothing stays held.
+    private func releaseArrows() {
+        guard current < games.count, games[current].usesArrows else { return }
+        for arrow in ArrowKey.allCases { games[current].arrowReleased(arrow) }
     }
 
     func switchGame(by delta: Int) {
         board?.game.leave(now: Date())
+        releaseArrows()
         if delta >= 0 { rotation.next() } else { rotation.previous() }
         if let board {
             // A board game has no run to pause: it's saved as it is, and is back the moment it's shown.
@@ -380,6 +399,10 @@ final class GameView: NSView {
         case .ground: .tertiaryLabelColor
         case .block: .systemTeal
         case .accent: .controlAccentColor
+        case .blockFace: NSColor.systemTeal.blended(withFraction: 0.5, of: .black) ?? .systemTeal
+        case .path: .systemGreen
+        case .pathFace: NSColor.systemGreen.blended(withFraction: 0.55, of: .black) ?? .systemGreen
+        case .pickup: .systemYellow
         }
     }
 

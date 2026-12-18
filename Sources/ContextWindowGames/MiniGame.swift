@@ -7,6 +7,12 @@ public enum GameWorld {
 public struct GameShape: Equatable, Sendable {
     public enum Kind: Sendable {
         case player, hazard, ground, block, accent
+        /// The shaded face of a block, darker than `block` (a train's front in Railway Runners).
+        case blockFace
+        /// Something to climb, and its shaded side (a ramp in Railway Runners).
+        case path, pathFace
+        /// Something to pick up (a coin in Railway Runners).
+        case pickup
     }
 
     public var kind: Kind
@@ -36,7 +42,8 @@ public struct KeyHint: Equatable, Sendable {
     }
 }
 
-/// A one-button game. Frozen until the first `press()`; `press()` after game over restarts at once.
+/// A one-button game (Railway Runners also uses the arrows). Frozen until the first `press()`; `press()` after game
+/// over restarts at once.
 public protocol MiniGame {
     static var title: String { get }
     /// The game's own keys, shown centered under the game.
@@ -47,12 +54,39 @@ public protocol MiniGame {
     mutating func press()
     /// The action key was let go. Games that don't care about holding ignore it.
     mutating func release()
+    /// Whether the arrow keys do something in this game. Games that don't use them leave the arrows alone.
+    var usesArrows: Bool { get }
+    /// An arrow key went down, for games that use them.
+    mutating func arrow(_ key: ArrowKey)
+    /// An arrow key was let go, for games that act while one is held. Also sent for every arrow when the game is
+    /// left (another game, or the panel loses the keyboard), so nothing stays held.
+    mutating func arrowReleased(_ key: ArrowKey)
     mutating func step(dt: Double)
     func shapes() -> [GameShape]
 }
 
 extension MiniGame {
     public mutating func release() {}
+    public var usesArrows: Bool { false }
+    public mutating func arrow(_ key: ArrowKey) {}
+    public mutating func arrowReleased(_ key: ArrowKey) {}
+}
+
+public enum ArrowKey: Equatable, Sendable, CaseIterable {
+    case left, right, up, down
+}
+
+/// The arcade games' keys other than Space.
+public enum MiniGameKeys {
+    public static func arrow(keyCode: UInt16) -> ArrowKey? {
+        switch keyCode {
+        case 123: .left
+        case 124: .right
+        case 125: .down
+        case 126: .up
+        default: nil
+        }
+    }
 }
 
 /// Small deterministic RNG so games are reproducible in tests.
