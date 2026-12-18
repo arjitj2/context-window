@@ -299,7 +299,7 @@ After your last move the header reads "solved" (in green) and the final position
 
 ### Merge
 
-A 4×4 board of numbered tiles. The arrows slide every tile as far as it goes that way; two equal tiles that meet merge into one tile of their sum (2 + 2 → 4, 4 + 4 → 8, …), each tile at most once per slide, the pair nearest the wall first. Every slide that moves something adds a new tile, a 2 (9 times in 10) or a 4, on a random empty cell; a slide that moves nothing does nothing. The score is the sum of every tile made by a merge. The game goes on past 2048 and ends only when no slide moves anything. Tiles are grey up to 4, then each doubling gets the next colour, ending in gold at 2048. Until the panel has the keyboard, the board is dimmed under "Space to play"; a click on it takes the keyboard, and Merge never acts on a click. There's no timer.
+A 4×4 board of numbered tiles. The arrows slide every tile as far as it goes that way; two equal tiles that meet merge into one tile of their sum (2 + 2 → 4, 4 + 4 → 8, …), each tile at most once per slide, the pair nearest the wall first. Every slide that moves something adds a new tile, a 2 (9 times in 10) or a 4, on a random empty cell; a slide that moves nothing does nothing. The score is the sum of every tile made by a merge. There's no winning tile: the game ends only when no slide moves anything. Tiles are grey up to 4, then each doubling gets the next colour, ending in gold at 2048. Until the panel has the keyboard, the board is dimmed under "Space to play"; a click on it takes the keyboard, and Merge never acts on a click. There's no timer.
 
 The header reads "Merge" on the left and "1,240 · best 5,312" on the right: this game's score and the best score of any game, this one included.
 
