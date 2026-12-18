@@ -5,7 +5,7 @@
 /// know the seed. Every `reaction` s it picks a platform to come down on, aiming somewhere on it, not quite its
 /// middle; in between it holds the arrow toward it, or lets go to glide in, judging from what it saw. Every press and
 /// release lands late by a random part of `jitter`, so it overshoots now and then.
-struct HumanPlayer {
+struct ScribbleHopHumanPlayer {
     struct Skill {
         /// Seconds between something happening on screen and acting on it.
         var reaction: Double

@@ -5,7 +5,7 @@ import Testing
 /// is added back as jitter on every key press), judges what's on screen only (where cars and logs are and which way
 /// they're going, whether a warning light is on; never when the next train comes or what's past the next
 /// `lookAhead` columns), sometimes takes a gap that's a little tight, and waits to see each hop land before the next.
-struct HumanPlayer {
+struct JaywalkHumanPlayer {
     let reaction: Double
     let lookAhead: Int
     private var rng: SplitMix64
@@ -21,8 +21,8 @@ struct HumanPlayer {
         rng = SplitMix64(seed: seed &* 7919 &+ 17)
     }
 
-    static func novice(seed: UInt64) -> HumanPlayer { HumanPlayer(reaction: 0.3, lookAhead: 1, seed: seed) }
-    static func decent(seed: UInt64) -> HumanPlayer { HumanPlayer(reaction: 0.2, lookAhead: 2, seed: seed) }
+    static func novice(seed: UInt64) -> JaywalkHumanPlayer { JaywalkHumanPlayer(reaction: 0.3, lookAhead: 1, seed: seed) }
+    static func decent(seed: UInt64) -> JaywalkHumanPlayer { JaywalkHumanPlayer(reaction: 0.2, lookAhead: 2, seed: seed) }
 
     /// Called before each 1/60 s step.
     mutating func act(_ game: inout JaywalkAvenue) {
@@ -171,12 +171,12 @@ struct HumanPlayer {
     }
 }
 
-struct HumanRun {
+struct JaywalkHumanRun {
     var score: Int
     var seconds: Double
 }
 
-func playAsHuman(_ player: HumanPlayer, seed: UInt64, limit: Double = 120) -> HumanRun {
+func playAsHuman(_ player: JaywalkHumanPlayer, seed: UInt64, limit: Double = 120) -> JaywalkHumanRun {
     var player = player
     var game = JaywalkAvenue(seed: seed)
     let dt = 1.0 / 60
@@ -185,7 +185,7 @@ func playAsHuman(_ player: HumanPlayer, seed: UInt64, limit: Double = 120) -> Hu
         game.step(dt: dt)
         if game.isOver { break }
     }
-    return HumanRun(score: game.score, seconds: game.time)
+    return JaywalkHumanRun(score: game.score, seconds: game.time)
 }
 
 /// A novice's first runs get a fair way down the street (a few dozen columns), but not endlessly far, and are

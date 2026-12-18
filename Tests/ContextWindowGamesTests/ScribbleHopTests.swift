@@ -375,18 +375,18 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
 
 // MARK: Played by a person
 
-/// The difficulty, as `HumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 20–45 s and
+/// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 20–45 s and
 /// rarely end in the first 8 s, a decent player usually lasts a minute or more, and not steering, or holding one arrow
 /// down, climbs far less.
 @Test func scribbleHopSuitsAPersonsPlaying() {
     let seeds = Array(1...30 as ClosedRange<UInt64>)
     func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
     let novice = seeds.map { seed in
-        var player = HumanPlayer(skill: .novice, seed: seed)
+        var player = ScribbleHopHumanPlayer(skill: .novice, seed: seed)
         return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
     }
     let decent = seeds.map { seed in
-        var player = HumanPlayer(skill: .decent, seed: seed)
+        var player = ScribbleHopHumanPlayer(skill: .decent, seed: seed)
         return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
     }
     #expect((20...45).contains(median(novice.map(\.seconds))))
