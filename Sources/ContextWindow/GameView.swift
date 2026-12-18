@@ -389,6 +389,9 @@ final class GameView: NSView {
         case .block: .systemTeal
         case .accent: .controlAccentColor
         case .blockFace: NSColor.systemTeal.blended(withFraction: 0.5, of: .black) ?? .systemTeal
+        case .path: .systemGreen
+        case .pathFace: NSColor.systemGreen.blended(withFraction: 0.55, of: .black) ?? .systemGreen
+        case .pickup: .systemYellow
         }
     }
 
