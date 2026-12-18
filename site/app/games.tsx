@@ -83,7 +83,7 @@ const longer: (Game & { detail: string })[] = [
   {
     name: "Merge",
     detail: "4×4",
-    line: "Slide the tiles and equal ones merge, 2 into 4 into 8, on toward 2048. One move per thought, and ⌘Z takes one back.",
+    line: "Slide the tiles and equal ones merge, 2 into 4 into 8 and on up. One move per thought, and ⌘Z takes one back.",
     image: "/games/merge.png",
     alt: "Merge: a 4×4 board of numbered tiles, the biggest a 64",
   },
