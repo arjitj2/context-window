@@ -388,6 +388,7 @@ final class GameView: NSView {
         case .ground: .tertiaryLabelColor
         case .block: .systemTeal
         case .accent: .controlAccentColor
+        case .blockFace: NSColor.systemTeal.blended(withFraction: 0.5, of: .black) ?? .systemTeal
         }
     }
 
