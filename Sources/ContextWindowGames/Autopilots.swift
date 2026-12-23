@@ -451,6 +451,12 @@ public enum ScribbleHopAutopilot {
                 spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
             }
             for var spot in spots {
+                // A platform higher up over the spot would catch the player first, so it can't be landed on.
+                let covered = g.platforms.contains { q in
+                    q != p && q.kind != .breaking && q.broken == nil && q.y > p.y && q.y <= top
+                        && abs(ScribbleHop.shortest(q.center(after: t) - spot.x)) < (q.w + ScribbleHop.playerW) / 2
+                }
+                if covered { continue }
                 let delta = ScribbleHop.shortest(spot.x - g.x)
                 let need = max(0, abs(delta) - spot.half)
                 // Over a wide platform already (the floor): stay put; otherwise come in well inside its end.

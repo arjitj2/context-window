@@ -34,10 +34,12 @@ public struct LittleFeathers: MiniGame {
     static let birdW = 11.0, birdH = 9.0
     /// Diving, the bird is flatter and longer.
     static let diveW = 14.0, diveH = 6.0
-    /// Light (let go) and heavy (held) gravity on the hills; in the air, holding dives at `diveGravity`.
-    static let lightGravity = 210.0, heavyGravity = 480.0, diveGravity = 900.0
-    /// Air slows the bird on the ground by `drag` × speed² px/s².
-    static let drag = 0.00025
+    /// Light (let go) and heavy (held) gravity on the hills. In the air the bird glides at `airGravity`, or dives
+    /// at `diveGravity` while held.
+    static let lightGravity = 210.0, heavyGravity = 480.0, airGravity = 170.0, diveGravity = 900.0
+    /// Air slows the bird on the ground by `drag` × speed² px/s². Held on the way up, it presses into the hill and
+    /// brakes by `upBrake` px/s² more, so a dive has to end at the bottom of each slope.
+    static let drag = 0.00025, upBrake = 220.0
     /// Speeds along the hill (px/s): the bird starts at `startSpeed` and never crawls slower than `minSpeed`.
     static let startSpeed = 90.0, minSpeed = 80.0, maxSpeed = 440.0
     /// A flight shorter than `minFlight` s lands quietly. A longer one landing on a downslope (steeper than
@@ -45,14 +47,17 @@ public struct LittleFeathers: MiniGame {
     /// landing on an upslope, or more than `hardAngle` radians into the hill, is a hard one: it keeps
     /// `landingPenalty` of its speed. Anything else keeps the speed along the hill.
     static let minFlight = 0.25, slopeLimit = 0.15, smoothAngle = 0.45, hardAngle = 1.0
-    static let landingBoost = 1.2, landingPenalty = 0.7
+    static let landingBoost = 1.2, landingPenalty = 0.8
     /// The hills: humps from a valley `valley` high to a peak `peak` high, each `startLength` long at first. They
     /// stretch to `endLength` over the first `stretchDistance` px, as the bird gets faster.
-    static let valley = 6.0...22.0, peak = 50.0...96.0
-    static let startLength = 120.0...240.0, endLength = 200.0...360.0, stretchDistance = 12000.0
+    static let valley = 4.0...22.0, peak = 70.0...112.0
+    static let startLength = 110.0...190.0, endLength = 150.0...250.0, stretchDistance = 12000.0
+    /// The camera pulls back as the bird climbs, so it stays in view up to `minZoom` (and the marker shows above
+    /// that). It pulls back at once and comes back in at `zoomInRate` per second.
+    static let minZoom = 0.3, zoomInRate = 2.5, zoomHeadroom = 14.0
     /// Nightfall starts `nightStart` px behind the bird at `nightSpeed` px/s, gaining `nightAcceleration` px/s every
     /// second (as fast as the bird can go after 70 s), and is never more than `nightLeash` px behind it.
-    static let nightStart = 220.0, nightSpeed = 125.0, nightAcceleration = 4.5, nightLeash = 240.0
+    static let nightStart = 220.0, nightSpeed = 115.0, nightAcceleration = 4.0, nightLeash = 240.0
     /// The hills are drawn as strips this wide, with a cap `capHeight` thick along the top.
     static let strip = 3.0, capHeight = 3.0
     /// How long the gold trail after a smooth landing, and the puff after a hard one, show (s).
@@ -78,6 +83,8 @@ public struct LittleFeathers: MiniGame {
     var humps: [Hump] = []
     /// Seconds left of the gold trail (a smooth landing) and of the puff (a hard one).
     private(set) var boosted = 0.0, bumped = 0.0
+    /// How far the camera has pulled back (1: not at all).
+    private(set) var zoom = 1.0
     /// The last landing's kind, for tests.
     private(set) var lastLanding: Landing?
     private var rng: SplitMix64
@@ -145,7 +152,7 @@ public struct LittleFeathers: MiniGame {
 
     /// Adds humps until the hills reach well past the right edge of the game area, and drops those behind it.
     private mutating func extend() {
-        let left = x - Self.birdScreenX, right = left + GameWorld.width + 200
+        let left = x - Self.birdScreenX / Self.minZoom, right = x + (GameWorld.width - Self.birdScreenX) / Self.minZoom + 200
         while let last = humps.last, last.x1 < right {
             let up = last.y1 < last.y0
             let target = up ? Double.random(in: Self.peak, using: &rng) : Double.random(in: Self.valley, using: &rng)
@@ -167,6 +174,8 @@ public struct LittleFeathers: MiniGame {
         let parts = 4
         for _ in 0..<parts { move(dt / Double(parts)) }
         extend()
+        let wanted = Self.zoom(forTop: y + Self.birdH)
+        zoom = wanted < zoom ? wanted : zoom + (wanted - zoom) * min(1, Self.zoomInRate * dt)
         nightX = max(nightX + nightPace * dt, x - Self.nightLeash)
         if nightX >= x - Self.birdW / 2 { isOver = true }
     }
@@ -174,13 +183,14 @@ public struct LittleFeathers: MiniGame {
     private mutating func move(_ dt: Double) {
         if onGround {
             let s = slope(at: x), angle = atan(s)
-            speed += (-gravity * sin(angle) - Self.drag * speed * speed) * dt
+            let brake = holding && s > 0 ? Self.upBrake : 0
+            speed += (-gravity * sin(angle) - Self.drag * speed * speed - brake) * dt
             speed = min(max(speed, Self.minSpeed), Self.maxSpeed)
             x += speed * cos(angle) * dt
             y = height(at: x)
             // Light, the bird is thrown off where the hill curves away faster than gravity can bend its path.
             let after = atan(slope(at: x)), k = curvature(at: x)
-            if !holding, k < 0, speed * speed * -k > gravity * cos(after) {
+            if !holding, k < 0, speed * speed * -k > Self.airGravity * cos(after) {
                 onGround = false
                 flight = 0
                 vx = speed * cos(after)
@@ -189,7 +199,7 @@ public struct LittleFeathers: MiniGame {
         } else {
             flight += dt
             // Exact for constant gravity, so a bird thrown off a hill leaves it on the path the launch test assumes.
-            let g = holding ? Self.diveGravity : Self.lightGravity
+            let g = holding ? Self.diveGravity : Self.airGravity
             x += vx * dt
             y += vy * dt - g * dt * dt / 2
             vy -= g * dt
@@ -229,60 +239,75 @@ public struct LittleFeathers: MiniGame {
 
     // MARK: Drawing
 
+    /// How far the camera pulls back for a bird whose top is `top` high: enough to keep `zoomHeadroom` above it.
+    static func zoom(forTop top: Double) -> Double {
+        min(1, max(minZoom, (GameWorld.height - zoomHeadroom) / max(top, 1)))
+    }
+
+    /// The world's right edge as drawn right now.
+    var visibleRight: Double { x + (GameWorld.width - Self.birdScreenX) / zoom }
+
     public func shapes() -> [GameShape] {
         var out: [GameShape] = []
-        let left = x - Self.birdScreenX
-        let night = nightX - left
+        let z = zoom
+        // World x to the game area's x: the bird stays at `birdScreenX`, everything scales about it.
+        func sx(_ wx: Double) -> Double { Self.birdScreenX + (wx - x) * z }
+        let left = x - Self.birdScreenX / z, right = visibleRight
+        let night = sx(nightX)
 
-        // Strips locked to the world, so the hills slide by without shimmering. Each overlaps the next, so their
-        // rounded corners join into one smooth hill. Under the night they're dark, with stars over them.
-        var wx = (left / Self.strip).rounded(.down) * Self.strip
-        while wx < left + GameWorld.width {
-            let sx = wx - left, mid = wx + Self.strip / 2
+        // Strips locked to the world, so the hills slide by without shimmering; pulled back, they're wider in the
+        // world so they stay about as wide on screen. Each overlaps the next, so their rounded corners join into one
+        // smooth hill. Under the night they're dark, with stars over them.
+        let strip = Self.strip * pow(2, max(0, (log2(1 / z)).rounded(.down)))
+        var wx = (left / strip).rounded(.down) * strip
+        while wx < right {
+            let x0 = sx(wx), w = strip * z + 2, mid = wx + strip / 2
             let h = height(at: mid)
-            if sx + Self.strip / 2 < night {
-                out.append(GameShape(.blockFace, x: sx, y: 0, w: Self.strip + 2, h: h))
+            if x0 + strip * z / 2 < night {
+                out.append(GameShape(.blockFace, x: x0, y: 0, w: w, h: h * z))
                 // A star every so often, fixed to the world.
                 let n = Int((wx / Self.strip).rounded())
                 if n % 7 == 0 {
                     let sy = 70 + Double((n * 37) % 61)
-                    if sy > h + 10 { out.append(GameShape(.ground, x: sx, y: sy, w: 2, h: 2)) }
+                    if sy * z > h * z + 10 { out.append(GameShape(.ground, x: x0, y: sy * z, w: 2, h: 2)) }
                 }
             } else {
                 // The cap is taller on a steep slope, so it stays a continuous line.
-                let cap = Self.capHeight + abs(slope(at: mid)) * Self.strip
-                out.append(GameShape(.pathFace, x: sx, y: 0, w: Self.strip + 2, h: max(h - cap, 0)))
-                out.append(GameShape(.path, x: sx, y: max(h - cap, 0), w: Self.strip + 2, h: min(cap, h)))
+                let cap = Self.capHeight + abs(slope(at: mid)) * strip * z
+                out.append(GameShape(.pathFace, x: x0, y: 0, w: w, h: max(h * z - cap, 0)))
+                out.append(GameShape(.path, x: x0, y: max(h * z - cap, 0), w: w, h: min(cap, h * z)))
             }
-            wx += Self.strip
+            wx += strip
         }
         // The night's edge: a line down the whole game area. Still off the left edge, it shows there as a line that
         // grows up from the bottom as it comes closer.
         if night > 0 {
             out.append(GameShape(.ground, x: night - 1, y: 0, w: 2, h: GameWorld.height))
         } else {
-            let near = 1 + night / (Self.nightLeash - Self.birdScreenX)
-            if near > 0 { out.append(GameShape(.ground, x: 0, y: 0, w: 2, h: GameWorld.height * near)) }
+            let near = 1 - (x - nightX - Self.birdScreenX / z) / (Self.nightLeash - Self.birdScreenX)
+            if near > 0 { out.append(GameShape(.ground, x: 0, y: 0, w: 2, h: GameWorld.height * min(near, 1))) }
         }
 
-        let w = holding ? Self.diveW : Self.birdW, h = holding ? Self.diveH : Self.birdH
-        let bx = Self.birdScreenX - w / 2
+        // The bird shrinks less than the hills, so it stays easy to see.
+        let size = max(z, 0.6)
+        let w = (holding ? Self.diveW : Self.birdW) * size, h = (holding ? Self.diveH : Self.birdH) * size
+        let bx = Self.birdScreenX - w / 2, by = y * z
         if boosted > 0 {
             for i in 0..<3 {
                 let d = Double(i + 1) * 6
-                out.append(GameShape(.pickup, x: bx - d - 1, y: y + 2 + Double(i % 2) * 2, w: 3, h: 3))
+                out.append(GameShape(.pickup, x: bx - d - 1, y: by + 2 + Double(i % 2) * 2, w: 3, h: 3))
             }
         }
         if bumped > 0 {
-            out.append(GameShape(.hazard, x: bx - 4, y: y, w: 3, h: 3))
-            out.append(GameShape(.hazard, x: bx + w + 1, y: y, w: 3, h: 3))
+            out.append(GameShape(.hazard, x: bx - 4, y: by, w: 3, h: 3))
+            out.append(GameShape(.hazard, x: bx + w + 1, y: by, w: 3, h: 3))
         }
-        if y + 2 >= GameWorld.height {
-            // Above the top: a small marker just under the top edge, under the bird.
+        if by + 2 >= GameWorld.height {
+            // Above the top even pulled all the way back: a small marker just under the top edge, under the bird.
             out.append(GameShape(.player, x: Self.birdScreenX - 3, y: GameWorld.height - 6, w: 6, h: 3))
         } else {
-            out.append(GameShape(.player, x: bx, y: y, w: w, h: h))
-            out.append(GameShape(.hazard, x: bx + w - 1, y: y + h - 5, w: 4, h: 3))   // the beak
+            out.append(GameShape(.player, x: bx, y: by, w: w, h: h))
+            out.append(GameShape(.hazard, x: bx + w - 1, y: by + h - 5 * size, w: 4 * size, h: 3 * size))   // the beak
         }
         return out.compactMap(Self.clipped)
     }

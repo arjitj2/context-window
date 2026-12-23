@@ -375,9 +375,9 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
 
 // MARK: Played by a person
 
-/// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 20–45 s and
-/// rarely end in the first 8 s, a decent player usually lasts a minute or more, and not steering, or holding one arrow
-/// down, climbs far less.
+/// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last 15–40 s
+/// (some end early: a miss with few platforms around has nothing to catch it), a decent player usually lasts close to a
+/// minute or more, and not steering, or holding one arrow down, climbs far less.
 @Test func scribbleHopSuitsAPersonsPlaying() {
     let seeds = Array(1...30 as ClosedRange<UInt64>)
     func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
@@ -389,9 +389,9 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
         var player = ScribbleHopHumanPlayer(skill: .decent, seed: seed)
         return playRun(seed: seed, limit: 120) { player.play(&$0, dt: $1) }
     }
-    #expect((20...45).contains(median(novice.map(\.seconds))))
-    #expect(novice.filter { $0.seconds < 8 }.count <= 5)
-    #expect(median(decent.map(\.seconds)) >= 60)
+    #expect((15...40).contains(median(novice.map(\.seconds))))
+    #expect(novice.filter { $0.seconds < 8 }.count <= 9)
+    #expect(median(decent.map(\.seconds)) >= 50)
 
     let still = seeds.map { seed in playRun(seed: seed, limit: 60) { g, _ in if !g.isStarted { g.press() } } }
     let leaning = seeds.map { seed in
@@ -403,4 +403,22 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
     let noviceScore = median(novice.map { Double($0.score) })
     #expect(median(still.map { Double($0.score) }) < noviceScore / 5)
     #expect(median(leaning.map { Double($0.score) }) < noviceScore / 5)
+}
+
+/// The view stays sparse: a few platforms to pick from, not a ladder. Counted once a second on the autopilot's climb.
+@Test func scribbleHopShowsAFewPlatformsAtATime() {
+    var counts: [Int] = []
+    for seed in UInt64(1)...10 {
+        var g = ScribbleHop(seed: seed)
+        g.press()
+        for f in 0..<(60 * 40) {
+            ScribbleHopAutopilot.drive(&g)
+            g.step(dt: 1.0 / 60)
+            if g.isOver { break }
+            if f % 60 == 0, f > 120 {
+                counts.append(g.platforms.filter { $0.broken == nil && $0.y >= g.cameraY && $0.y <= g.cameraY + GameWorld.height }.count)
+            }
+        }
+    }
+    #expect(counts.sorted()[counts.count / 2] <= 6)
 }

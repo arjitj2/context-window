@@ -11,8 +11,8 @@ struct LittleFeathersPlayer {
     var jitter: Double
     var anticipation: Double
     var misjudge: Double
-    /// Whether it dives in the air to come down on a downslope. A novice hasn't learned that yet: it only dives on
-    /// the hills, and lets the bird glide wherever it's thrown.
+    /// Whether it dives in the air to come down on a downslope. A first-time novice hasn't learned that yet: it only
+    /// dives on the hills, and lets the bird glide wherever it's thrown.
     var divesInAir = true
 
     static let novice = LittleFeathersPlayer(reaction: 0.3, jitter: 0.1, anticipation: 0.15, misjudge: 25, divesInAir: false)
@@ -54,11 +54,11 @@ struct LittleFeathersPlayer {
     /// What a person watching the screen wants right now: dive down slopes and let go on the way up; in the air,
     /// dive while over a downslope and glide over a valley or an upslope.
     func decide(_ g: LittleFeathers, guess: Double) -> Bool {
-        let visibleRight = g.x + GameWorld.width - LittleFeathers.birdScreenX
+        let visibleRight = g.visibleRight
         func slope(_ x: Double) -> Double { g.slope(at: min(x + guess, visibleRight)) }
         if g.onGround { return slope(g.x + g.speed * anticipation) < 0 }
         // Above the top only the marker shows: glide until the bird is back in sight.
-        if !divesInAir || g.y >= GameWorld.height { return false }
+        if !divesInAir || g.y * g.zoom >= GameWorld.height { return false }
         return slope(g.x + g.vx * anticipation) < -0.1
     }
 }

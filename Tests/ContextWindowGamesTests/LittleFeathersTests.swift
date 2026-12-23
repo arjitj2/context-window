@@ -286,13 +286,49 @@ private func lazyRun(seed: UInt64, hold: Bool) -> Double {
 /// decent player lasts 45 s or more; holding Space all the time or never does clearly worse than either.
 @Test func littleFeathersDifficultySuitsPeople() {
     let seeds = UInt64(1)...30
-    let novice = seeds.map { LittleFeathersPlayer.novice.play(seed: $0).seconds }
+    // A first-timer dives only on the hills; once it learns to dive in the air too, it lasts much longer.
+    let firstTime = seeds.map { LittleFeathersPlayer.novice.play(seed: $0).seconds }
+    var learned = LittleFeathersPlayer.novice
+    learned.divesInAir = true
+    let novice = seeds.map { learned.play(seed: $0).seconds }
     let decent = seeds.map { LittleFeathersPlayer.decent.play(seed: $0).seconds }
     let held = seeds.map { lazyRun(seed: $0, hold: true) }
     let never = seeds.map { lazyRun(seed: $0, hold: false) }
-    #expect((15...40).contains(median(novice)))
-    #expect(novice.filter { $0 < 8 }.count <= 2)
+    #expect((10...30).contains(median(firstTime)))
+    #expect(firstTime.filter { $0 < 8 }.count <= 2)
+    #expect((30...70).contains(median(novice)))
     #expect(median(decent) >= 45)
-    #expect(median(held) < median(novice) * 0.7)
-    #expect(median(never) < median(novice) * 0.7)
+    #expect(median(held) < median(firstTime) * 0.8)
+    #expect(median(never) < median(firstTime) * 0.8)
+}
+
+/// Played well, the bird flies: a typical flight goes well over a hill's height above the hills and lasts seconds.
+@Test func littleFeathersFlightsAreHighAndLong() {
+    var apexes: [Double] = [], times: [Double] = []
+    for seed in UInt64(1)...10 {
+        var g = LittleFeathers(seed: seed)
+        g.press()
+        var apex = 0.0
+        while !g.isOver, g.time < 45 {
+            let wasAir = !g.onGround
+            LittleFeathersAutopilot.drive(&g)
+            g.step(dt: 1.0 / 60)
+            if !g.onGround {
+                apex = wasAir ? max(apex, g.y - g.height(at: g.x)) : 0
+            } else if wasAir, g.flight > 0.25 {
+                apexes.append(apex)
+                times.append(g.flight)
+            }
+        }
+    }
+    #expect(median(apexes) >= 100)
+    #expect(median(times) >= 1.3)
+}
+
+/// Pulled back for a high flight, the camera keeps the bird in view, and comes back in once it's down.
+@Test func littleFeathersCameraFollowsTheBirdUp() {
+    #expect(LittleFeathers.zoom(forTop: 60) == 1)
+    #expect(LittleFeathers.zoom(forTop: 300) < 1)
+    #expect(LittleFeathers.zoom(forTop: 300) * 300 <= GameWorld.height - LittleFeathers.zoomHeadroom + 1e-9)
+    #expect(LittleFeathers.zoom(forTop: 10_000) == LittleFeathers.minZoom)
 }

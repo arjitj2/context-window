@@ -67,7 +67,7 @@ public struct ScribbleHop: MiniGame {
     static let topSpeed = 140.0, steerAcceleration = 1000.0, easeOff = 1400.0
     static let playerW = 12.0, playerH = 12.0
     /// Platforms are this thick, and narrow from `startWidth` to `endWidth` as the climb gets harder.
-    static let thickness = 4.0, startWidth = 58.0, endWidth = 40.0
+    static let thickness = 4.0, startWidth = 64.0, endWidth = 36.0
     static let springW = 8.0, springH = 5.0
     /// A landing counts this far past a platform's end too, so a near miss by a hair still lands.
     static let landingSlack = 4.0
@@ -75,17 +75,18 @@ public struct ScribbleHop: MiniGame {
     /// left from shows 40 up, with room below it (low down, for the one before, so a miss can still land), and the
     /// next two platforms show above it.
     static let anchor = 100.0
-    /// Height between one platform of the chain and the next: from 18–28 at the start to 30–46 at `rampHeight`.
+    /// Height between one platform of the chain and the next: from 20–28 at the start to 38–50 at `rampHeight`.
     /// The most is well under a bounce, so there's time in the air to move sideways too.
-    static let startGap = 18.0...28.0, endGap = 30.0...46.0
-    static let rampHeight = 6000.0
+    static let startGap = 20.0...28.0, endGap = 38.0...50.0
+    static let rampHeight = 5000.0
     /// The top of the platform the player starts on.
     static let startTop = 14.0
     /// Moving platforms come from this height, springs from `springFrom`.
-    static let movingFrom = 250.0, springFrom = 120.0, springChance = 0.07
+    static let movingFrom = 250.0, springFrom = 600.0, springChance = 0.07
     /// At the start the next platform is at most this share of the way sideways it could be, widening to all of
-    /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there.
-    static let startSpread = 0.5, extraChance = 1.0
+    /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there (none at all:
+    /// the view stays sparse, a few platforms to pick from).
+    static let startSpread = 0.45, extraChance = 0.0
     /// A platform in between keeps this far from the others, unless it's at least `vertical` above or below them.
     static let clearance = (vertical: 10.0, sideways: 8.0)
     /// Reachability is checked with this much sideways distance to spare.
