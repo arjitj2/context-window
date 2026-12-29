@@ -608,6 +608,12 @@ final class GameView: NSView {
         case .path: .systemGreen
         case .pathFace: NSColor.systemGreen.blended(withFraction: 0.55, of: .black) ?? .systemGreen
         case .pickup: .systemYellow
+        case .wood: NSColor(srgbRed: 0.72, green: 0.50, blue: 0.32, alpha: 1)
+        case .metal: NSColor(srgbRed: 0.80, green: 0.83, blue: 0.88, alpha: 1)
+        case .water: NSColor(srgbRed: 0.16, green: 0.27, blue: 0.40, alpha: 1)
+        case .night: NSColor(srgbRed: 0.17, green: 0.15, blue: 0.36, alpha: 1)
+        case .nightHill: NSColor(srgbRed: 0.09, green: 0.08, blue: 0.20, alpha: 1)
+        case .nightEdge: NSColor(srgbRed: 0.58, green: 0.52, blue: 0.96, alpha: 1)
         }
     }
 

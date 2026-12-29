@@ -59,25 +59,28 @@ public struct ScribbleHop: MiniGame {
         }
     }
 
-    /// A bounce rises 302² / (2 × 760) ≈ 60 in about 0.4 s; a spring's rises about 237.
-    static let gravity = 760.0, bounceVelocity = 302.0, springVelocity = 600.0
+    /// A bounce rises 236² / (2 × 460) ≈ 60 in about 0.5 s; a spring's rises about 237.
+    static let gravity = 460.0, bounceVelocity = 236.0, springVelocity = 467.0
     static var bounceHeight: Double { bounceVelocity * bounceVelocity / (2 * gravity) }
     static var springHeight: Double { springVelocity * springVelocity / (2 * gravity) }
-    /// Holding an arrow speeds up sideways to `topSpeed` (in 0.14 s); letting go eases off to a stop (in 0.1 s).
-    static let topSpeed = 140.0, steerAcceleration = 1000.0, easeOff = 1400.0
-    static let playerW = 12.0, playerH = 12.0
+    /// Holding an arrow speeds up sideways to `topSpeed` (in 0.09 s); letting go eases off to a stop (in 0.06 s).
+    /// Slow enough that letting go a little late still lands on a narrow platform.
+    static let topSpeed = 90.0, steerAcceleration = 1000.0, easeOff = 1400.0
+    static let playerW = 14.0, playerH = 14.0
     /// Platforms are this thick, and narrow from `startWidth` to `endWidth` as the climb gets harder.
-    static let thickness = 4.0, startWidth = 64.0, endWidth = 36.0
-    static let springW = 8.0, springH = 5.0
+    static let thickness = 4.0, startWidth = 30.0, endWidth = 20.0
+    /// The gap between a breaking platform's halves.
+    static let crack = 2.5
+    static let springW = 8.0, springH = 7.0
     /// A landing counts this far past a platform's end too, so a near miss by a hair still lands.
     static let landingSlack = 4.0
     /// The view keeps the highest point the player has reached this far above its bottom: the platform a bounce
     /// left from shows 40 up, with room below it (low down, for the one before, so a miss can still land), and the
     /// next two platforms show above it.
     static let anchor = 100.0
-    /// Height between one platform of the chain and the next: from 20–28 at the start to 38–50 at `rampHeight`.
+    /// Height between one platform of the chain and the next: from 24–32 at the start to 40–50 at `rampHeight`.
     /// The most is well under a bounce, so there's time in the air to move sideways too.
-    static let startGap = 20.0...28.0, endGap = 38.0...50.0
+    static let startGap = 24.0...32.0, endGap = 40.0...50.0
     static let rampHeight = 5000.0
     /// The top of the platform the player starts on.
     static let startTop = 14.0
@@ -86,7 +89,9 @@ public struct ScribbleHop: MiniGame {
     /// At the start the next platform is at most this share of the way sideways it could be, widening to all of
     /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there (none at all:
     /// the view stays sparse, a few platforms to pick from).
-    static let startSpread = 0.45, extraChance = 0.0
+    static let startSpread = 0.9, extraChance = 0.0
+    /// The next platform is at least this many platform widths to one side, center to center, wherever that fits.
+    static let sidestep = 1.0
     /// A platform in between keeps this far from the others, unless it's at least `vertical` above or below them.
     static let clearance = (vertical: 10.0, sideways: 8.0)
     /// Reachability is checked with this much sideways distance to spare.
@@ -246,17 +251,19 @@ public struct ScribbleHop: MiniGame {
         // Low down, the next one is also closer sideways than it has to be.
         let limit = from.w >= GameWorld.width ? .infinity
             : Self.reach(rising: gap) * (Self.startSpread + (1 - Self.startSpread) * d) - (from.w - w) / 2
-        // Below the top of a spring's throw, it can also be reached coming down from the throw, so whatever the view
-        // keeps after one, there's a platform to come down on.
+        // Up to a gap below the top of a spring's throw, it can also be reached coming down from the throw: at least
+        // one of those is in what the view keeps after it, so there's a platform to come down on.
         func fromSpring(_ span: ClosedRange<Double>) -> Bool {
-            guard let spring = lastSpring, p.y < spring.top + Self.springHeight - 2 else { return true }
+            guard let spring = lastSpring, p.y < spring.top + Self.springHeight - Self.endGap.upperBound else { return true }
             let t = Self.airTime(height: p.y - spring.top, velocity: Self.springVelocity)
             return Self.farthest(spring.x...spring.x, span) + (Self.springW + Self.playerW) / 2
                 <= Self.sideways(in: t) - Self.reachMargin
         }
         var placed = false
-        for _ in 0..<40 {
+        for attempt in 0..<60 {
             let c = Double.random(in: (w / 2 + amplitude)...(GameWorld.width - w / 2 - amplitude), using: &rng)
+            // Off to one side if it can be, so the climb zigzags instead of going straight up.
+            if attempt < 40, Self.distance(c, from.x) < Self.sidestep * w { continue }
             if Self.farthest(from.span, (c - amplitude)...(c + amplitude)) <= limit, fromSpring((c - amplitude)...(c + amplitude)) {
                 p.x = c
                 if moving {
@@ -287,7 +294,8 @@ public struct ScribbleHop: MiniGame {
                 }
             }
         }
-        if p.kind == .plain, p.y >= Self.springFrom, from.spring == nil,
+        // One throw at a time: no spring until past the top of the last one's, whose landing the platforms are made for.
+        if p.kind == .plain, p.y >= Self.springFrom, p.y > (lastSpring?.top ?? 0) + Self.springHeight,
            Double.random(in: 0..<1, using: &rng) < Self.springChance {
             let room = w / 2 - Self.springW / 2 - 3
             p.spring = Double.random(in: -room...room, using: &rng)
@@ -405,21 +413,26 @@ public struct ScribbleHop: MiniGame {
                 out.append(GameShape(p.kind == .plain ? .block : .path, x: left, y: top - Self.thickness,
                                      w: p.w, h: Self.thickness))
             case .breaking:
-                // Three pieces with cracks between, a little out of line; once landed on they drift apart and drop.
+                // Two halves with a crack between, a little out of line; once landed on they drift apart and drop.
                 let t = p.broken ?? 0
-                let piece = (p.w - 4) / 3
+                let piece = (p.w - Self.crack) / 2
                 let drop = p.broken == nil ? 0 : Self.gravity * 0.5 * t * t
-                for (i, nudge) in [0.6, -0.4, 0.3].enumerated() {
-                    let spread = Double(i - 1) * 24 * t
-                    out.append(GameShape(.ground, x: left + Double(i) * (piece + 2) + spread,
-                                         y: top - Self.thickness + nudge - drop - Double(i % 2) * drop * 0.3,
+                for (i, nudge) in [0.5, -0.5].enumerated() {
+                    let spread = (Double(i) * 2 - 1) * 16 * t
+                    out.append(GameShape(.wood, x: left + Double(i) * (piece + Self.crack) + spread,
+                                         y: top - Self.thickness + nudge - drop - Double(i) * drop * 0.3,
                                          w: piece, h: Self.thickness))
                 }
             }
             if let s = p.spring {
                 let stretched = p.sprung.map { $0 < 0.25 } ?? false
-                out.append(GameShape(.pickup, x: p.x + s - Self.springW / 2, y: top, w: Self.springW,
-                                     h: stretched ? Self.springH + 4 : Self.springH))
+                // A coil: narrow turns with gaps between, a plate on top. It's twice as tall just after a throw.
+                let h = stretched ? Self.springH * 2 : Self.springH, turn = (h - 2) / 3
+                for i in 0..<3 {
+                    out.append(GameShape(.metal, x: p.x + s - Self.springW / 2 + (i % 2 == 0 ? 0.5 : 1.5), y: top + Double(i) * turn,
+                                         w: Self.springW - 2, h: 1.2))
+                }
+                out.append(GameShape(.metal, x: p.x + s - Self.springW / 2, y: top + h - 2, w: Self.springW, h: 2))
             }
         }
 

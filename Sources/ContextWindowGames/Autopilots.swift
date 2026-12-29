@@ -444,7 +444,7 @@ public enum ScribbleHopAutopilot {
         let rising = g.vy > 0
         var best: (value: Double, x: Double)?
         var fallback: (distance: Double, x: Double)?
-        for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= g.cameraY + 2 && p.y <= top {
+        for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= max(g.cameraY, top - ScribbleHop.anchor) + 2 && p.y <= top {
             guard let t = timeToFall(g, to: p.y) else { continue }
             var spots = [(x: p.center(after: t), half: (p.w + ScribbleHop.playerW) / 2 - 3, value: p.y)]
             if let s = p.spring {
@@ -472,8 +472,10 @@ public enum ScribbleHopAutopilot {
                 if rank < fallback?.distance ?? .infinity { fallback = (rank, spot.x) }
             }
         }
-        // Rising with none above in reach: get under the nearest one above.
-        if rising, let fallback, fallback.distance < 1000, (best?.value ?? 0) < 100_000 { return fallback.x }
+        // Rising with none above in reach: get under the nearest one above, to bounce again from the same platform.
+        // Not after a spring's throw, which leaves that platform out of view: take what's in reach.
+        let canBounceAgain = g.platforms.contains { $0.kind != .breaking && abs($0.y - (from - 2)) < 2 }
+        if rising, canBounceAgain || best == nil, let fallback, fallback.distance < 1000, (best?.value ?? 0) < 100_000 { return fallback.x }
         return best?.x ?? fallback?.x
     }
 

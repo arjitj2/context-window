@@ -249,23 +249,43 @@ func littleFeathersShapesStayInTheGameArea(seed: UInt64) {
     #expect(abs(players[0].x + players[0].w / 2 - LittleFeathers.birdScreenX) < 1)
 }
 
-@Test func littleFeathersNightOffScreenShowsAtTheLeftEdge() {
+/// The night's edge as drawn: the one line down the whole game area.
+private func nightEdge(_ g: LittleFeathers) -> GameShape? {
+    g.shapes().first { ($0.kind == .nightEdge || $0.kind == .hazard) && $0.h == GameWorld.height }
+}
+
+@Test func littleFeathersNightIsAlwaysInViewAndShowsTheLeadLeft() throws {
+    var g = onHills(x: 300, speed: 200)
+    var last = 0.0
+    // From as far behind as it gets to right at the bird, it's in view and moves steadily toward the bird.
+    for lead in stride(from: LittleFeathers.nightLeash, through: LittleFeathers.birdW, by: -10) {
+        g.nightX = g.x - lead
+        let edge = try #require(nightEdge(g))
+        #expect(edge.x > last)
+        #expect(edge.x + edge.w <= LittleFeathers.birdScreenX - LittleFeathers.birdW / 2)
+        last = edge.x
+    }
+    g.nightX = g.x - LittleFeathers.birdW / 2
+    #expect(g.lead == 0)
+    #expect(g.nightScreenX == LittleFeathers.birdScreenX - LittleFeathers.birdW / 2)
+}
+
+@Test func littleFeathersNightTurnsOrangeWhenItsClose() {
     var g = onHills(x: 300, speed: 200)
     g.nightX = g.x - LittleFeathers.nightLeash
-    #expect(!g.shapes().contains { $0.kind == .ground && $0.x == 0 })   // as far back as it gets: nothing yet
-    g.nightX = g.x - LittleFeathers.birdScreenX - 20
-    let edge = g.shapes().first { $0.kind == .ground && $0.x == 0 && $0.w == 2 }
-    #expect(edge != nil)
-    #expect((edge?.h ?? 0) > GameWorld.height / 2)
+    #expect(nightEdge(g)?.kind == .nightEdge)
+    g.nightX = g.x - 40
+    #expect(nightEdge(g)?.kind == .hazard)
 }
 
 @Test func littleFeathersNightDarkensTheHillsBehindIt() {
     var g = onHills(x: 300, speed: 200)
-    g.nightX = g.x - LittleFeathers.birdScreenX + 50   // 50 px into the game area
-    let shapes = g.shapes()
-    #expect(shapes.contains { $0.kind == .blockFace && $0.x < 50 })
-    #expect(!shapes.contains { $0.kind == .path && $0.x + $0.w < 48 })
-    #expect(shapes.contains { $0.kind == .ground && $0.h == GameWorld.height })   // the night's edge
+    g.nightX = g.x - LittleFeathers.nightLeash / 2
+    let shapes = g.shapes(), edge = g.nightScreenX
+    #expect(edge > 30)
+    #expect(shapes.contains { $0.kind == .night && $0.x == 0 && $0.h == GameWorld.height })
+    #expect(shapes.contains { $0.kind == .nightHill && $0.x < edge })
+    #expect(!shapes.contains { $0.kind == .path && $0.x + $0.w < edge - 2 })
 }
 
 // MARK: Playing it like a person

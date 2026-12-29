@@ -7,13 +7,20 @@ public enum GameWorld {
 public struct GameShape: Equatable, Sendable {
     public enum Kind: Sendable {
         case player, hazard, ground, block, accent
-        /// The shaded face of a block, darker than `block` (a train's front in Railway Runners, the hills behind the
-        /// night in Little Feathers).
+        /// The shaded face of a block, darker than `block` (a train's front in Railway Runners).
         case blockFace
         /// Something to climb, and its shaded side (a ramp in Railway Runners, the hills in Little Feathers).
         case path, pathFace
         /// Something to pick up (a coin in Railway Runners).
         case pickup
+        /// Wood: logs in Jaywalk Avenue, platforms that break in Scribble Hop.
+        case wood
+        /// Metal: springs in Scribble Hop.
+        case metal
+        /// Water: rivers in Jaywalk Avenue.
+        case water
+        /// The night's sky, the hills under it and its bright edge, in Little Feathers.
+        case night, nightHill, nightEdge
     }
 
     public var kind: Kind

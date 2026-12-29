@@ -11,7 +11,7 @@ struct ScribbleHopHumanPlayer {
         var reaction: Double
         /// Up to this many seconds more before a press or a release takes effect.
         var jitter: Double
-        /// It aims up to this far from the middle of the platform it picks.
+        /// It aims up to this far from the middle of the platform it picks, but never past a third of its width.
         var aimError: Double
         /// How far it thinks it can get sideways in the air, as a share of the most it really can.
         var confidence: Double
@@ -62,8 +62,10 @@ struct ScribbleHopHumanPlayer {
         for s in shapes where (s.kind == .block || s.kind == .path) && s.h > 1 {
             platforms.append((s.x + s.w / 2, s.y + s.h, s.w, nil))
         }
-        for s in shapes where s.kind == .pickup {
-            if let i = platforms.firstIndex(where: { abs($0.top - s.y) < 0.5 && abs($0.x - s.x) < $0.w / 2 + 4 }) {
+        for s in shapes where s.kind == .metal && s.w == ScribbleHop.springW {
+            // The plate on top of a spring's coil, a spring's height above its platform.
+            let top = s.y + s.h - ScribbleHop.springH
+            if let i = platforms.firstIndex(where: { abs($0.top - top) < 0.5 && abs($0.x - s.x) < $0.w / 2 + 4 }) {
                 platforms[i].spring = s.x + s.w / 2
             }
         }
@@ -128,16 +130,16 @@ struct ScribbleHopHumanPlayer {
         let G = ScribbleHop.gravity
         let (x, y, vy) = heading(now)
         let peak = vy > 0 ? y + vy * vy / (2 * G) : y
-        var options: [(top: Double, value: Double, spring: Bool)] = []
+        var options: [(top: Double, w: Double, value: Double, spring: Bool)] = []
         for p in now.platforms where p.top <= peak - 2 && p.top > 0 {
             let d = vy * vy + 2 * G * (y - p.top)
             guard d >= 0 else { continue }
             let t = max(0, (vy + d.squareRoot()) / G - skill.reaction)
             let reach = skill.confidence * ScribbleHop.sideways(in: t) + 10
             let apart = max(0, ScribbleHop.distance(x, p.x) - p.w / 2)
-            if apart <= reach { options.append((p.top + now.scroll, p.top - skill.caution * apart, false)) }
+            if apart <= reach { options.append((p.top + now.scroll, p.w, p.top - skill.caution * apart, false)) }
             if let s = p.spring, ScribbleHop.distance(x, s) <= reach {
-                options.append((p.top + now.scroll, p.top + 1000 - skill.caution * ScribbleHop.distance(x, s), true))
+                options.append((p.top + now.scroll, p.w, p.top + 1000 - skill.caution * ScribbleHop.distance(x, s), true))
             }
         }
         guard var choice = options.max(by: { $0.value < $1.value }) else { target = nil; return }
@@ -150,10 +152,11 @@ struct ScribbleHopHumanPlayer {
         if choice.top - now.scroll < from + 2,
            let next = now.platforms.filter({ $0.top > from + 2 && $0.top <= peak - 2 })
             .min(by: { ScribbleHop.distance(x, $0.x) < ScribbleHop.distance(x, $1.x) }) {
-            choice = (next.top + now.scroll, next.top, false)
+            choice = (next.top + now.scroll, next.w, next.top, false)
         }
         if let t = target, abs(choice.top - t.top) < 0.5, (t.offset == nil) == choice.spring { return }
-        target = (choice.top, choice.spring ? nil : Double.random(in: -skill.aimError...skill.aimError, using: &rng))
+        let off = min(skill.aimError, choice.w / 3)
+        target = (choice.top, choice.spring ? nil : Double.random(in: -off...off, using: &rng))
     }
 
     /// The arrow to hold, from what it saw.

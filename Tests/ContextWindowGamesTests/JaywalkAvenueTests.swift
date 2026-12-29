@@ -390,7 +390,7 @@ func jaywalkAvenueShapesStayInTheGame(seed: UInt64) {
     }
     // Something to dodge and something to ride are in view by now.
     #expect(shapes.contains { $0.kind == .hazard })
-    #expect(shapes.contains { $0.kind == .accent })
+    #expect(shapes.contains { $0.kind == .water })
 }
 
 @Test func jaywalkAvenueKeysLine() {

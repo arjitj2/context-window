@@ -58,6 +58,10 @@ public struct LittleFeathers: MiniGame {
     /// Nightfall starts `nightStart` px behind the bird at `nightSpeed` px/s, gaining `nightAcceleration` px/s every
     /// second (as fast as the bird can go after 70 s), and is never more than `nightLeash` px behind it.
     static let nightStart = 220.0, nightSpeed = 115.0, nightAcceleration = 4.0, nightLeash = 240.0
+    /// The night's edge is always in view, drawn between `nightFarX` (as far behind as it gets) and the bird's tail
+    /// by how much of the lead is left, however far the camera has pulled back. With less than `nightClose` of the
+    /// lead left, the edge is thicker and orange.
+    static let nightFarX = 10.0, nightClose = 0.35
     /// The hills are drawn as strips this wide, with a cap `capHeight` thick along the top.
     static let strip = 3.0, capHeight = 3.0
     /// How long the gold trail after a smooth landing, and the puff after a hard one, show (s).
@@ -244,6 +248,18 @@ public struct LittleFeathers: MiniGame {
         min(1, max(minZoom, (GameWorld.height - zoomHeadroom) / max(top, 1)))
     }
 
+    /// How much of the lead on the night is left: 1 as far ahead as it gets, 0 caught.
+    var lead: Double {
+        let caught = Self.birdW / 2
+        return min(max((x - nightX - caught) / (Self.nightLeash - caught), 0), 1)
+    }
+
+    /// Where the night's edge is drawn across the game area.
+    var nightScreenX: Double {
+        let tail = Self.birdScreenX - Self.birdW / 2
+        return tail - (tail - Self.nightFarX) * lead
+    }
+
     /// The world's right edge as drawn right now.
     var visibleRight: Double { x + (GameWorld.width - Self.birdScreenX) / zoom }
 
@@ -253,7 +269,8 @@ public struct LittleFeathers: MiniGame {
         // World x to the game area's x: the bird stays at `birdScreenX`, everything scales about it.
         func sx(_ wx: Double) -> Double { Self.birdScreenX + (wx - x) * z }
         let left = x - Self.birdScreenX / z, right = visibleRight
-        let night = sx(nightX)
+        let night = nightScreenX
+        out.append(GameShape(.night, x: 0, y: 0, w: night, h: GameWorld.height))
 
         // Strips locked to the world, so the hills slide by without shimmering; pulled back, they're wider in the
         // world so they stay about as wide on screen. Each overlaps the next, so their rounded corners join into one
@@ -264,7 +281,7 @@ public struct LittleFeathers: MiniGame {
             let x0 = sx(wx), w = strip * z + 2, mid = wx + strip / 2
             let h = height(at: mid)
             if x0 + strip * z / 2 < night {
-                out.append(GameShape(.blockFace, x: x0, y: 0, w: w, h: h * z))
+                out.append(GameShape(.nightHill, x: x0, y: 0, w: w, h: h * z))
                 // A star every so often, fixed to the world.
                 let n = Int((wx / Self.strip).rounded())
                 if n % 7 == 0 {
@@ -279,14 +296,9 @@ public struct LittleFeathers: MiniGame {
             }
             wx += strip
         }
-        // The night's edge: a line down the whole game area. Still off the left edge, it shows there as a line that
-        // grows up from the bottom as it comes closer.
-        if night > 0 {
-            out.append(GameShape(.ground, x: night - 1, y: 0, w: 2, h: GameWorld.height))
-        } else {
-            let near = 1 - (x - nightX - Self.birdScreenX / z) / (Self.nightLeash - Self.birdScreenX)
-            if near > 0 { out.append(GameShape(.ground, x: 0, y: 0, w: 2, h: GameWorld.height * min(near, 1))) }
-        }
+        // The night's edge: a line down the whole game area.
+        let close = lead < Self.nightClose, edge = close ? 3.0 : 2.0
+        out.append(GameShape(close ? .hazard : .nightEdge, x: night - edge, y: 0, w: edge, h: GameWorld.height))
 
         // The bird shrinks less than the hills, so it stays easy to see.
         let size = max(z, 0.6)

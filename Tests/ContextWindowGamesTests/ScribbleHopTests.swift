@@ -128,7 +128,7 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     #expect(g.y > 60)
     #expect(g.vy < 250 - ScribbleHop.gravity * 0.15)   // slowed by gravity alone, no bounce
     // Coming back down, it lands and bounces.
-    advance(&g, seconds: 0.4)
+    advance(&g, seconds: 0.8)
     #expect(g.vy > 0)
     #expect(g.y >= 60)
 }

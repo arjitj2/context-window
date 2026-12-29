@@ -425,7 +425,7 @@ public struct JaywalkAvenue: MiniGame {
             while end + 1 <= last, columns[end + 1].terrain == t { end += 1 }
             let w = Double(end - c + 1) * Self.cell
             if t == .grass { out.append(GameShape(.ground, x: x(c), y: 0, w: w, h: GameWorld.height)) }
-            if t == .river { out.append(GameShape(.accent, x: x(c), y: 0, w: w, h: GameWorld.height)) }
+            if t == .river { out.append(GameShape(.water, x: x(c), y: 0, w: w, h: GameWorld.height)) }
             c = end + 1
         }
 
@@ -462,7 +462,7 @@ public struct JaywalkAvenue: MiniGame {
                     let up = col.speed > 0
                     out.append(GameShape(.ground, x: left + 6, y: up ? y - 6 : y + m.length + 3, w: Self.cell - 12, h: 3))
                     out.append(GameShape(.ground, x: left + 8, y: up ? y - 12 : y + m.length + 9, w: Self.cell - 16, h: 3))
-                    out.append(GameShape(.pathFace, x: left + Self.inset, y: y, w: Self.cell - 2 * Self.inset, h: m.length))
+                    out.append(GameShape(.wood, x: left + Self.inset, y: y, w: Self.cell - 2 * Self.inset, h: m.length))
                     // Rings at the ends.
                     out.append(GameShape(.ground, x: left + 5, y: y + 2, w: Self.cell - 10, h: 3))
                     out.append(GameShape(.ground, x: left + 5, y: y + m.length - 5, w: Self.cell - 10, h: 3))
