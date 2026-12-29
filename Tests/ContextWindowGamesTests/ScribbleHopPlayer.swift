@@ -67,7 +67,7 @@ struct ScribbleHopHumanPlayer {
     /// What's drawn in the view: whole platforms (a fuse with the seconds it has left, as its burning ends show), bugs
     /// and holes. It never takes a cracked platform for a whole one.
     static func sight(of g: ScribbleHop) -> Sight {
-        let bottom = g.cameraY, inView = bottom...(bottom + GameWorld.height)
+        let bottom = g.cameraY, inView = bottom...(bottom + ScribbleHop.viewHeight)
         let platforms = g.platforms.filter { $0.kind != .breaking && $0.broken == nil && inView.contains($0.y) }.map { p in
             (x: p.x, top: p.y - bottom, w: p.w, spring: p.spring.map { p.x + $0 },
              left: p.wear == .fuse ? ScribbleHop.burnTime(at: p.y) - (p.burned ?? 0) : .infinity)

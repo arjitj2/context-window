@@ -69,7 +69,18 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     // At its peak the player sees the platform it bounced from and, low down, the one before that below it.
     #expect(ScribbleHop.anchor - ScribbleHop.bounceHeight >= ScribbleHop.startGap.upperBound)
     // Above, the next two platforms are in view: the second is at most two gaps above the one bounced from.
-    #expect(GameWorld.height - ScribbleHop.anchor + ScribbleHop.bounceHeight >= 2 * ScribbleHop.endGap.upperBound)
+    #expect(ScribbleHop.viewHeight - ScribbleHop.anchor + ScribbleHop.bounceHeight >= 2 * ScribbleHop.endGap.upperBound)
+    // And well before getting up to a bug: from the top of a bounce, one over the platform two gaps above the player's
+    // feet is wholly in view.
+    #expect(ScribbleHop.viewHeight - ScribbleHop.anchor >= 2 * ScribbleHop.endGap.upperBound + ScribbleHop.bugLift + ScribbleHop.bugH)
+}
+
+/// It's taller than the other arcade games, which all keep the usual height.
+@Test func scribbleHopHasATallerView() {
+    #expect(ScribbleHop.viewHeight > GameWorld.height)
+    #expect(SpiralDrop.viewHeight == GameWorld.height)
+    let top = ScribbleHop(seed: 3).shapes().map { $0.y + $0.h }.max() ?? 0
+    #expect(top > GameWorld.height && top <= ScribbleHop.viewHeight)   // it draws all the way up
 }
 
 @Test func scribbleHopHoldingSteersAndLettingGoEasesOff() {
@@ -359,7 +370,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
         #expect(shapes.contains { $0.kind == .block })
         for s in shapes {
             #expect(s.x >= 0 && s.x + s.w <= GameWorld.width + 1e-9)
-            #expect(s.y >= 0 && s.y + s.h <= GameWorld.height + 1e-9)
+            #expect(s.y >= 0 && s.y + s.h <= ScribbleHop.viewHeight + 1e-9)
             #expect(s.w > 0 && s.h > 0)
         }
     }
@@ -378,7 +389,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
     // Bouncing near the bottom of the view, at least the next two platforms are on screen.
     for seed in 1...10 as ClosedRange<UInt64> {
         let g = ScribbleHop(seed: seed)
-        let above = g.platforms.filter { $0.kind != .breaking && $0.y > ScribbleHop.startTop && $0.y < GameWorld.height }
+        let above = g.platforms.filter { $0.kind != .breaking && $0.y > ScribbleHop.startTop && $0.y < ScribbleHop.viewHeight }
         #expect(above.count >= 2)
     }
 }
@@ -386,7 +397,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
 // MARK: Played by a person
 
 /// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last
-/// 8–25 s, a decent player's about half a minute, a skilled one's around 40 s, and even a skilled one always falls
+/// 8–25 s, a decent player's about half a minute, a skilled one's around 45 s, and even a skilled one always falls
 /// in the end. Not steering, or holding one arrow down, climbs far less.
 @Test func scribbleHopSuitsAPersonsPlaying() {
     let seeds = Array(1...30 as ClosedRange<UInt64>)
@@ -432,11 +443,11 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
             g.step(dt: 1.0 / 60)
             if g.isOver { break }
             if f % 60 == 0, f > 120 {
-                counts.append(g.platforms.filter { $0.broken == nil && $0.y >= g.cameraY && $0.y <= g.cameraY + GameWorld.height }.count)
+                counts.append(g.platforms.filter { $0.broken == nil && $0.y >= g.cameraY && $0.y <= g.cameraY + ScribbleHop.viewHeight }.count)
             }
         }
     }
-    #expect(counts.sorted()[counts.count / 2] <= 6)
+    #expect(counts.sorted()[counts.count / 2] <= 9)
 }
 
 // MARK: What makes it hard

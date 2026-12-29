@@ -1,4 +1,4 @@
-/// Logical game space. y points up, origin at bottom-left.
+/// Logical game space. y points up, origin at bottom-left. A game can show more height (`MiniGame.viewHeight`).
 public enum GameWorld {
     public static let width = 320.0
     public static let height = 140.0
@@ -61,6 +61,8 @@ public protocol MiniGame {
     var score: Int { get }
     var isStarted: Bool { get }
     var isOver: Bool { get }
+    /// How much height it shows: `GameWorld.height`, or more for a game that goes up. The panel grows to fit.
+    static var viewHeight: Double { get }
     mutating func press()
     /// The action key was let go. Games that don't care about holding ignore it.
     mutating func release()
@@ -76,6 +78,7 @@ public protocol MiniGame {
 }
 
 extension MiniGame {
+    public static var viewHeight: Double { GameWorld.height }
     public mutating func release() {}
     public var usesArrows: Bool { false }
     public mutating func arrow(_ key: ArrowKey) {}

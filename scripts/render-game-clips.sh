@@ -10,6 +10,7 @@
 #
 # Each clip is LENGTH seconds of play starting at the game's own moment. The FADE seconds played after it
 # are cross-faded over its start, so the last frame leads straight into the first and the loop has no cut.
+# Every clip is WIDTHxHEIGHT: a game with a taller view (Scribble Hop) is cropped to it, a little above its middle.
 #
 #   scripts/render-game-clips.sh [game …]     # default: all eight quick games
 set -euo pipefail
@@ -18,6 +19,9 @@ cd "$(dirname "$0")/.."
 FPS=60
 LENGTH=5
 FADE=0.5
+WIDTH=576
+HEIGHT=252
+CROP="crop=$WIDTH:$HEIGHT:0:(ih-$HEIGHT)*0.3"
 FFMPEG="$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)"
 [ -x "$FFMPEG" ] || { echo "ffmpeg not found (brew install ffmpeg)." >&2; exit 1; }
 
@@ -34,7 +38,7 @@ from_of() {
     railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
     littlefeathers) echo 10.2 ;;   # thrown high off a hill, then diving onto the next downslope
     spiraldrop) echo 46.5 ;;   # deep in the tower, falling through and smashing a level
-    scribblehop) echo 23.0 ;;   # a bug shot, then a spring
+    scribblehop) echo 28.0 ;;   # a bug shot, then a spring
     jaywalkavenue) echo 3.0 ;;   # roads, a river and rails in view
   esac
 }
@@ -75,13 +79,13 @@ for name in "${GAMES[@]}"; do
   n_all=$(perl -e "printf '%d', ($LENGTH + $FADE) * $FPS + 0.5")
   offset=$(perl -e "print $LENGTH - $FADE")
   "$FFMPEG" -v error -y -framerate "$FPS" -i "$frames/%05d.png" -filter_complex \
-    "[0:v]format=rgb24,split[x][y];[x]trim=start_frame=$n_fade:end_frame=$n_all,setpts=PTS-STARTPTS[a];[y]trim=end_frame=$n_fade,setpts=PTS-STARTPTS[b];[a][b]xfade=transition=fade:duration=$FADE:offset=$offset,format=yuv420p[v]" \
+    "[0:v]$CROP,format=rgb24,split[x][y];[x]trim=start_frame=$n_fade:end_frame=$n_all,setpts=PTS-STARTPTS[a];[y]trim=end_frame=$n_fade,setpts=PTS-STARTPTS[b];[a][b]xfade=transition=fade:duration=$FADE:offset=$offset,format=yuv420p[v]" \
     -map "[v]" -c:v libx264 -preset veryslow -crf 26 -tune animation -pix_fmt yuv420p -movflags +faststart -an \
     "site/public/games/$name.mp4"
   # The poster is the clip's first frame, so nothing jumps when it starts to play. A palette of the board's
   # few flat colors keeps it small.
   "$FFMPEG" -v error -y -i "$frames/$(printf '%05d' "$n_fade").png" \
-    -vf "format=rgb24,split[a][b];[a]palettegen=max_colors=64:reserve_transparent=0[p];[b][p]paletteuse=dither=none" \
+    -vf "$CROP,format=rgb24,split[a][b];[a]palettegen=max_colors=64:reserve_transparent=0[p];[b][p]paletteuse=dither=none" \
     "site/public/games/$name.png"
   for f in "site/public/games/$name.mp4" "site/public/games/$name.png"; do
     echo "Wrote $f ($(du -h "$f" | cut -f1 | tr -d ' '))"

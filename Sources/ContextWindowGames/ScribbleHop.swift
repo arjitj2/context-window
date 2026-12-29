@@ -9,13 +9,15 @@ import Foundation
 /// burn away, bugs patrol over others, and holes wait just past them. They come in stretches of one trick at a time,
 /// with a few ordinary platforms between, then mixed.
 ///
-/// The world is a column with height `y` growing up from the start; the view shows `GameWorld.height` of it from
+/// The world is a column with height `y` growing up from the start; the view shows `viewHeight` of it from
 /// `cameraY` up. Every bounceable (non-breaking) platform is made in a chain where each one can be reached from
 /// the one before it, sideways included, wherever on it the player bounces and however fast it's going.
 public struct ScribbleHop: MiniGame {
     public static let title = "Scribble Hop"
     public var keyHints: [KeyHint] { [KeyHint("←→", "steer"), KeyHint("space", "shoot")] }
     public var usesArrows: Bool { true }
+    /// Taller than the other games, to see bugs a couple of seconds before getting up to them.
+    public static let viewHeight = 220.0
 
     enum Kind: Equatable {
         case plain, moving, breaking
@@ -113,8 +115,8 @@ public struct ScribbleHop: MiniGame {
     /// A landing counts this far past a platform's end too, so a near miss by a hair still lands.
     static let landingSlack = 4.0
     /// The view keeps the highest point the player has reached this far above its bottom: the platform a bounce
-    /// left from shows 40 up, with room below it (low down, for the one before, so a miss can still land), and the
-    /// next two platforms show above it.
+    /// left from shows 40 up, with room below it (low down, for the one before, so a miss can still land), and all
+    /// the rest of the view is for what's coming.
     static let anchor = 100.0
     /// Height between one platform of the chain and the next: from 24–32 at the start to 40–50 at `rampHeight`.
     /// The most is well under a bounce, so there's time in the air to move sideways too.
@@ -307,7 +309,7 @@ public struct ScribbleHop: MiniGame {
                 bugs[hit].squashed = 0
                 return nil
             }
-            return s.y + rise < cameraY + GameWorld.height ? Shot(x: s.x, y: s.y + rise) : nil
+            return s.y + rise < cameraY + Self.viewHeight ? Shot(x: s.x, y: s.y + rise) : nil
         }
     }
 
@@ -368,7 +370,7 @@ public struct ScribbleHop: MiniGame {
 
     /// Makes platforms until they reach well above the top of the view.
     mutating func fill() {
-        while lastSolid.y < cameraY + GameWorld.height + 80 { addPlatform() }
+        while lastSolid.y < cameraY + Self.viewHeight + 80 { addPlatform() }
     }
 
     /// The next bounceable platform, reachable from the last one, and sometimes a breaking one between them.
@@ -647,7 +649,7 @@ public struct ScribbleHop: MiniGame {
         var out: [GameShape] = []
         // Faint ruled lines, scrolling with the climb.
         var line = (cameraY / Self.lineSpacing).rounded(.up) * Self.lineSpacing
-        while line < cameraY + GameWorld.height {
+        while line < cameraY + Self.viewHeight {
             out.append(GameShape(.ground, x: 0, y: line - cameraY, w: GameWorld.width, h: 0.5))
             line += Self.lineSpacing
         }
@@ -765,7 +767,7 @@ public struct ScribbleHop: MiniGame {
     /// `s` cut to the game area, or nil if none of it is inside.
     private static func clipped(_ s: GameShape) -> GameShape? {
         let x0 = max(0, s.x), x1 = min(GameWorld.width, s.x + s.w)
-        let y0 = max(0, s.y), y1 = min(GameWorld.height, s.y + s.h)
+        let y0 = max(0, s.y), y1 = min(Self.viewHeight, s.y + s.h)
         guard x1 > x0, y1 > y0 else { return nil }
         return GameShape(s.kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0)
     }

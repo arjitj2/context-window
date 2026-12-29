@@ -569,7 +569,7 @@ public enum ScribbleHopAutopilot {
     static func hasShot(_ g: ScribbleHop) -> Bool {
         let from = g.y + ScribbleHop.playerH
         return g.bugs.contains { b in
-            guard b.squashed == nil, b.y > from, b.y < g.cameraY + GameWorld.height - ScribbleHop.bugH else { return false }
+            guard b.squashed == nil, b.y > from, b.y < g.cameraY + ScribbleHop.viewHeight - ScribbleHop.bugH else { return false }
             let t = (b.y - from) / ScribbleHop.shotSpeed
             return ScribbleHop.distance(g.x, b.path.center(after: t)) < (ScribbleHop.bugW + ScribbleHop.shotW) / 2
         }

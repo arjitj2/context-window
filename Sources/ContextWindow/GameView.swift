@@ -68,7 +68,8 @@ final class GameView: NSView {
 
     /// Header + game + the game's keys line, for the current game (the status list goes under it).
     var gameAreaHeight: CGFloat {
-        board.map { Self.headerHeight + $0.areaHeight + Self.keysLineHeight } ?? GamePanel.gameHeight
+        board.map { Self.headerHeight + $0.areaHeight + Self.keysLineHeight } 
+            ?? Self.headerHeight + type(of: games[current]).viewHeight * Self.arcadeScale + Self.keysLineHeight
     }
 
     init(frame: NSRect, boards: [PanelBoard]) {
@@ -261,9 +262,10 @@ final class GameView: NSView {
     var gameDrawingRect: NSRect {
         let area = gameRect
         guard board == nil else { return area }
-        let scale = min(area.width / GameWorld.width, area.height / GameWorld.height)
+        let height = type(of: games[current]).viewHeight
+        let scale = min(area.width / GameWorld.width, area.height / height)
         return NSRect(x: area.midX - GameWorld.width * scale / 2, y: area.minY,
-                      width: GameWorld.width * scale, height: GameWorld.height * scale)
+                      width: GameWorld.width * scale, height: height * scale)
     }
 
     /// Lets go of Space in the current arcade game, as keyUp does.
@@ -486,6 +488,8 @@ final class GameView: NSView {
     static let headerHeight: CGFloat = 34
     /// Height of the game's keys line between the game and the status list.
     static let keysLineHeight: CGFloat = 22
+    /// How big the arcade games are drawn: points per unit of `GameWorld`.
+    static let arcadeScale: CGFloat = 0.9
 
     var gameRect: NSRect {
         NSRect(x: 12, y: stripHeight + Self.keysLineHeight, width: bounds.width - 24,
@@ -506,10 +510,11 @@ final class GameView: NSView {
         let game = games[current]
         let isKey = isPlaying
         let area = gameRect
-        let scale = min(area.width / GameWorld.width, area.height / GameWorld.height)
+        let height = type(of: game).viewHeight
+        let scale = min(area.width / GameWorld.width, area.height / height)
         let origin = NSPoint(x: area.midX - GameWorld.width * scale / 2, y: area.minY)
 
-        let box = NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y, width: GameWorld.width * scale, height: GameWorld.height * scale),
+        let box = NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y, width: GameWorld.width * scale, height: height * scale),
                                xRadius: 6, yRadius: 6)
         NSColor.black.withAlphaComponent(0.12).setFill()
         box.fill()
