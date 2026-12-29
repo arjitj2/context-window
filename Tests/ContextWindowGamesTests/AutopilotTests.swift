@@ -215,15 +215,16 @@ func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
     #expect(coins >= 20)
 }
 
-/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), just before a spring.
-private let scribbleHopClipFrom = 27.0
+/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), over vanishing platforms and past a bug.
+private let scribbleHopClipFrom = 9.0
 
 @Test(arguments: 1...20)
 func scribbleHopAutopilotOutlastsTheClipAndKeepsClimbing(seed: UInt64) {
     var game: any MiniGame = ScribbleHop(seed: seed)
     var scores: [Int] = []
     let dt = 1.0 / 60
-    for i in 0..<Int((scribbleHopClipFrom + 5.5 + clipMargin) / dt) {
+    // At least 45 s, to get well into the mixed tricks.
+    for i in 0..<Int(max(scribbleHopClipFrom + 5.5 + clipMargin, 45) / dt) {
         Autopilot.drive(&game)
         game.step(dt: dt)
         if i % 300 == 299 { scores.append(game.score) }

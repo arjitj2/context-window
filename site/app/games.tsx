@@ -70,9 +70,9 @@ const quick: Game[] = [
   },
   {
     name: "Scribble Hop",
-    line: "Bounce up from platform to platform and steer with the arrows. Some slide, some crumble, and springs launch you.",
+    line: "Bounce up from platform to platform and steer with the arrows. Some vanish or burn away, and there are bugs to squash and holes to miss.",
     image: "/games/scribblehop.png",
-    alt: "Scribble Hop: the player bouncing up past sliding and crumbling platforms, then off a spring",
+    alt: "Scribble Hop: the player bouncing up over vanishing platforms and past an orange bug",
   },
   {
     name: "Jaywalk Avenue",

@@ -1,7 +1,7 @@
 @testable import ContextWindowGames
 
-/// A stand-in for a person playing Scribble Hop, to check the game's difficulty. It knows only what's drawn: it reads
-/// the platforms from `shapes()` and the player from where it's drawn, both as they were `reaction` s ago, and doesn't
+/// A stand-in for a person playing Scribble Hop, to check the game's difficulty. It knows only what's drawn: the
+/// platforms, bugs and holes in view and the player, all as they were `reaction` s ago, and doesn't
 /// know the seed. Every `reaction` s it picks a platform to come down on, aiming somewhere on it, not quite its
 /// middle; in between it holds the arrow toward it, or lets go to glide in, judging from what it saw. Every press and
 /// release lands late by a random part of `jitter`, so it overshoots now and then.
@@ -24,15 +24,23 @@ struct ScribbleHopHumanPlayer {
         /// meanwhile, and a moving platform's slide.
         var anticipation: Double
 
+        /// The chance it notices, on each look, that a bug, a hole or a burning fuse spoils the way it means to go.
+        var wariness: Double
+
         static let novice = Skill(reaction: 0.3, jitter: 0.12, aimError: 12, confidence: 1.1, distraction: 0.2,
-                                  caution: 1, anticipation: 0.5)
+                                  caution: 1, anticipation: 0.5, wariness: 0.7)
         static let decent = Skill(reaction: 0.2, jitter: 0.06, aimError: 6, confidence: 0.9, distraction: 0.05,
-                                  caution: 0.3, anticipation: 0.8)
+                                  caution: 0.3, anticipation: 0.8, wariness: 0.9)
+        /// Someone who's played a lot of games like it.
+        static let skilled = Skill(reaction: 0.16, jitter: 0.03, aimError: 4, confidence: 0.9, distraction: 0.01,
+                                   caution: 0.2, anticipation: 0.95, wariness: 0.97)
     }
 
     /// What it sees in one frame: the drawn platforms (screen coordinates) and the player.
     struct Sight {
-        var platforms: [(x: Double, top: Double, w: Double, spring: Double?)]
+        var platforms: [(x: Double, top: Double, w: Double, spring: Double?, left: Double)]
+        /// The bugs and holes: center, bottom, half width and height.
+        var bugs: [(x: Double, y: Double)], holes: [ScribbleHop.Hole]
         var x, y, vx, vy: Double
         /// How far the view has scrolled, as the ruled lines show it.
         var scroll: Double
@@ -56,20 +64,40 @@ struct ScribbleHopHumanPlayer {
         rng = SplitMix64(seed: seed &* 7919 &+ 17)
     }
 
+    /// What's drawn in the view: whole platforms (a fuse with the seconds it has left, as its burning ends show), bugs
+    /// and holes. It never takes a cracked platform for a whole one.
     static func sight(of g: ScribbleHop) -> Sight {
-        var platforms: [(x: Double, top: Double, w: Double, spring: Double?)] = []
-        let shapes = g.shapes()
-        for s in shapes where (s.kind == .block || s.kind == .path) && s.h > 1 {
-            platforms.append((s.x + s.w / 2, s.y + s.h, s.w, nil))
+        let bottom = g.cameraY, inView = bottom...(bottom + GameWorld.height)
+        let platforms = g.platforms.filter { $0.kind != .breaking && $0.broken == nil && inView.contains($0.y) }.map { p in
+            (x: p.x, top: p.y - bottom, w: p.w, spring: p.spring.map { p.x + $0 },
+             left: p.wear == .fuse ? ScribbleHop.burnTime(at: p.y) - (p.burned ?? 0) : .infinity)
         }
-        for s in shapes where s.kind == .metal && s.w == ScribbleHop.springW {
-            // The plate on top of a spring's coil, a spring's height above its platform.
-            let top = s.y + s.h - ScribbleHop.springH
-            if let i = platforms.firstIndex(where: { abs($0.top - top) < 0.5 && abs($0.x - s.x) < $0.w / 2 + 4 }) {
-                platforms[i].spring = s.x + s.w / 2
+        let bugs = g.bugs.filter { $0.squashed == nil && inView.contains($0.y) }.map { (x: $0.x, y: $0.y - bottom) }
+        let holes = g.holes.filter { inView.contains($0.y) }.map { ScribbleHop.Hole(x: $0.x, y: $0.y - bottom) }
+        return Sight(platforms: platforms, bugs: bugs, holes: holes, x: g.x, y: g.y - bottom, vx: g.vx, vy: g.vy, scroll: bottom)
+    }
+
+    /// Whether the way to `aim`, `t` s off, looks clear of bugs (going on as they were between `before` and `now`)
+    /// and holes.
+    private func looksClear(_ now: Sight, before: Sight, from: (x: Double, y: Double, vy: Double), to aim: Double, in t: Double) -> Bool {
+        let bugs = now.bugs.map { b -> (x: Double, y: Double, v: Double) in
+            let was = before.bugs.first { abs($0.y + before.scroll - b.y - now.scroll) < 0.5 }
+            let v = was.map { (b.x - $0.x) / 0.1 } ?? 0
+            return (b.x + v * skill.reaction * skill.anticipation, b.y, v)
+        }
+        let way = ScribbleHop.shortest(aim - from.x)
+        var time = 0.0
+        while time < t {
+            time += 0.04
+            let x = from.x + (way > 0 ? 1 : -1) * min(abs(way), ScribbleHop.topSpeed * time)
+            let vy = from.vy - ScribbleHop.gravity * time
+            let y = from.y + from.vy * time - ScribbleHop.gravity * time * time / 2
+            for b in bugs where ScribbleHop.touches(bugX: b.x + b.v * time, bugY: b.y, x: x, y: y) {
+                return vy < 0 && y > b.y + ScribbleHop.bugH / 2
             }
+            if now.holes.contains(where: { ScribbleHop.touches(hole: $0, x: x, y: y) }) { return false }
         }
-        return Sight(platforms: platforms, x: g.x, y: g.y - g.cameraY, vx: g.vx, vy: g.vy, scroll: g.cameraY)
+        return true
     }
 
     /// Call before each step of `dt`.
@@ -98,7 +126,7 @@ struct ScribbleHopHumanPlayer {
         now.vx += (vx - now.vx) * skill.anticipation
 
         if time >= nextLook {
-            pick(now)
+            pick(now, before: before)
             nextLook = time + skill.reaction
         }
         let want = steer(now, before: before, dt: 6 * dt)
@@ -126,15 +154,17 @@ struct ScribbleHopHumanPlayer {
 
     /// Picks the platform to go for: a spring if it thinks it can make it, otherwise the highest it thinks it can,
     /// now and then another one. It keeps the one it has while that's still the one it would pick.
-    private mutating func pick(_ now: Sight) {
+    private mutating func pick(_ now: Sight, before: Sight) {
         let G = ScribbleHop.gravity
         let (x, y, vy) = heading(now)
         let peak = vy > 0 ? y + vy * vy / (2 * G) : y
+        let wary = Double.random(in: 0..<1, using: &rng) < skill.wariness
         var options: [(top: Double, w: Double, value: Double, spring: Bool)] = []
         for p in now.platforms where p.top <= peak - 2 && p.top > 0 {
             let d = vy * vy + 2 * G * (y - p.top)
             guard d >= 0 else { continue }
             let t = max(0, (vy + d.squareRoot()) / G - skill.reaction)
+            if wary, p.left < t + skill.reaction || !looksClear(now, before: before, from: (x, y, vy), to: p.x, in: t + skill.reaction) { continue }
             let reach = skill.confidence * ScribbleHop.sideways(in: t) + 10
             let apart = max(0, ScribbleHop.distance(x, p.x) - p.w / 2)
             if apart <= reach { options.append((p.top + now.scroll, p.w, p.top - skill.caution * apart, false)) }
@@ -150,7 +180,8 @@ struct ScribbleHopHumanPlayer {
         // the floor at the start.
         let from = peak - ScribbleHop.bounceHeight
         if choice.top - now.scroll < from + 2,
-           let next = now.platforms.filter({ $0.top > from + 2 && $0.top <= peak - 2 })
+           let next = now.platforms.filter({ $0.top > from + 2 && $0.top <= peak - 2 && (!wary || $0.left > 0.6
+               && looksClear(now, before: before, from: (x, y, vy), to: $0.x, in: 0.8)) })
             .min(by: { ScribbleHop.distance(x, $0.x) < ScribbleHop.distance(x, $1.x) }) {
             choice = (next.top + now.scroll, next.w, next.top, false)
         }

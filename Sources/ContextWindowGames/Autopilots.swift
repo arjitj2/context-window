@@ -427,6 +427,33 @@ public enum ScribbleHopAutopilot {
         return (g.vy + d.squareRoot()) / ScribbleHop.gravity
     }
 
+    /// Whether steering toward `aim` from now until landing on `top`, `t` s away, keeps clear of every bug and hole.
+    /// Coming down on a bug is fine: that squashes it.
+    static func isClear(_ g: ScribbleHop, to aim: Double, landingIn t: Double) -> Bool {
+        guard !g.bugs.isEmpty || !g.holes.isEmpty else { return true }
+        let dt = 1.0 / 30
+        var x = g.x, vx = g.vx, time = 0.0
+        while time < t {
+            let delta = ScribbleHop.shortest(aim - x)
+            let want = abs(delta) < 2 || (vx * delta > 0 && vx * vx / (2 * ScribbleHop.easeOff) >= abs(delta)) ? 0 : (delta > 0 ? 1.0 : -1)
+            let target = want * ScribbleHop.topSpeed, step = (want == 0 ? ScribbleHop.easeOff : ScribbleHop.steerAcceleration) * dt
+            vx = abs(target - vx) <= step ? target : vx + (target > vx ? step : -step)
+            x += vx * dt
+            time += dt
+            let y = g.y + g.vy * time - ScribbleHop.gravity * time * time / 2, vy = g.vy - ScribbleHop.gravity * time
+            for b in g.bugs where b.squashed == nil {
+                let bx = b.path.center(after: time)
+                if ScribbleHop.distance(x, bx) < (ScribbleHop.bugW + ScribbleHop.playerW) / 2 + 2,
+                   y < b.y + ScribbleHop.bugH, y + ScribbleHop.playerH > b.y {
+                    // Just come down onto its back: a bounce.
+                    return vy < 0 && y - vy * dt * 1.5 >= b.y + ScribbleHop.bugH
+                }
+            }
+            if g.holes.contains(where: { ScribbleHop.touches(hole: $0, x: x, y: y) }) { return false }
+        }
+        return true
+    }
+
     /// How far sideways the player gets in `t` s holding toward `direction` (±1), from its speed now.
     static func reach(_ g: ScribbleHop, direction: Double, in t: Double) -> Double {
         let v0 = g.vx * direction
@@ -446,6 +473,8 @@ public enum ScribbleHopAutopilot {
         var fallback: (distance: Double, x: Double)?
         for p in g.platforms where p.kind != .breaking && p.broken == nil && p.y >= max(g.cameraY, top - ScribbleHop.anchor) + 2 && p.y <= top {
             guard let t = timeToFall(g, to: p.y) else { continue }
+            // It'll have burned away by then.
+            if p.wear == .fuse, (p.burned ?? 0) + t > ScribbleHop.burnTime(at: p.y) { continue }
             var spots = [(x: p.center(after: t), half: (p.w + ScribbleHop.playerW) / 2 - 3, value: p.y)]
             if let s = p.spring {
                 spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
@@ -462,6 +491,7 @@ public enum ScribbleHopAutopilot {
                 // Over a wide platform already (the floor): stay put; otherwise come in well inside its end.
                 let inside = max(0, spot.half - 12)
                 spot.x = abs(delta) <= inside ? g.x : ScribbleHop.wrap(spot.x - (delta > 0 ? inside : -inside))
+                guard isClear(g, to: spot.x, landingIn: t) else { continue }
                 let above = p.y > from
                 // Rising, one above the platform it bounced from beats any other.
                 let value = spot.value + (rising && above ? 100_000 : 0)
@@ -474,7 +504,7 @@ public enum ScribbleHopAutopilot {
         }
         // Rising with none above in reach: get under the nearest one above, to bounce again from the same platform.
         // Not after a spring's throw, which leaves that platform out of view: take what's in reach.
-        let canBounceAgain = g.platforms.contains { $0.kind != .breaking && abs($0.y - (from - 2)) < 2 }
+        let canBounceAgain = g.platforms.contains { $0.kind != .breaking && $0.broken == nil && abs($0.y - (from - 2)) < 2 }
         if rising, canBounceAgain || best == nil, let fallback, fallback.distance < 1000, (best?.value ?? 0) < 100_000 { return fallback.x }
         return best?.x ?? fallback?.x
     }
