@@ -34,7 +34,7 @@ from_of() {
     railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
     littlefeathers) echo 10.2 ;;   # thrown high off a hill, then diving onto the next downslope
     spiraldrop) echo 46.5 ;;   # deep in the tower, falling through and smashing a level
-    scribblehop) echo 9.0 ;;   # vanishing platforms, then a bug
+    scribblehop) echo 23.0 ;;   # a bug shot, then a spring
     jaywalkavenue) echo 3.0 ;;   # roads, a river and rails in view
   esac
 }

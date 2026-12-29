@@ -614,6 +614,7 @@ final class GameView: NSView {
         case .night: NSColor(srgbRed: 0.17, green: 0.15, blue: 0.36, alpha: 1)
         case .nightHill: NSColor(srgbRed: 0.09, green: 0.08, blue: 0.20, alpha: 1)
         case .nightEdge: NSColor(srgbRed: 0.58, green: 0.52, blue: 0.96, alpha: 1)
+        case .fire: NSColor(srgbRed: 0.98, green: 0.27, blue: 0.16, alpha: 1)
         }
     }
 

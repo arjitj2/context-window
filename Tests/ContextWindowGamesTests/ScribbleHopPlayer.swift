@@ -4,7 +4,7 @@
 /// platforms, bugs and holes in view and the player, all as they were `reaction` s ago, and doesn't
 /// know the seed. Every `reaction` s it picks a platform to come down on, aiming somewhere on it, not quite its
 /// middle; in between it holds the arrow toward it, or lets go to glide in, judging from what it saw. Every press and
-/// release lands late by a random part of `jitter`, so it overshoots now and then.
+/// release lands late by a random part of `jitter`, so it overshoots now and then. It shoots at a bug it sees overhead.
 struct ScribbleHopHumanPlayer {
     struct Skill {
         /// Seconds between something happening on screen and acting on it.
@@ -127,6 +127,9 @@ struct ScribbleHopHumanPlayer {
 
         if time >= nextLook {
             pick(now, before: before)
+            // Overhead when last seen, about: by the time it presses, the bug may have moved on.
+            if now.bugs.contains(where: { $0.y > now.y + ScribbleHop.playerH && ScribbleHop.distance($0.x, now.x) < ScribbleHop.bugW }),
+               Double.random(in: 0..<1, using: &rng) < skill.wariness { g.press() }
             nextLook = time + skill.reaction
         }
         let want = steer(now, before: before, dt: 6 * dt)

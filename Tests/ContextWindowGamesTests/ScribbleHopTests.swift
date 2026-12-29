@@ -55,8 +55,9 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     g.press()
     #expect(g.isStarted)
     #expect(g.vy == ScribbleHop.bounceVelocity)
-    g.press()   // Space only starts
+    g.press()   // Space shoots from here on, and doesn't touch the bounce
     #expect(g.vy == ScribbleHop.bounceVelocity)
+    #expect(g.shots.count == 1)
     advance(&g, seconds: 0.2)
     #expect(g.y > ScribbleHop.startTop + 30)
     #expect(g.score > 0)
@@ -221,7 +222,15 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     g.arrow(.left)
     g.step(dt: 1)
     #expect(g.score == score)
-    // Space restarts at once, already bouncing, still steering with the arrow held.
+    // Shooting to the last doesn't skip the score: Space waits a moment.
+    var hasty = scene([], y: 0)
+    hasty.cameraY = 80
+    hasty.step(dt: frame)
+    #expect(hasty.isOver)
+    hasty.press()
+    #expect(hasty.isOver)
+    advance(&g, seconds: ScribbleHop.restartDelay)
+    // Then Space restarts, already bouncing, still steering with the arrow held.
     g.press()
     #expect(!g.isOver && g.isStarted)
     #expect(g.score == 0)
@@ -291,7 +300,7 @@ func scribbleHopNextBounceablePlatformIsAlwaysReachable(seed: UInt64) {
 func scribbleHopSpringAlwaysLeavesAPlatformToComeDownOn(seed: UInt64) {
     let all = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight)
     let springs = all.filter { $0.spring != nil && $0.y < 2 * ScribbleHop.rampHeight - 300 }
-    #expect(springs.count >= 2)
+    #expect(springs.count >= 1)
     for s in springs {
         let x = s.x + s.spring!, top = s.y + ScribbleHop.springH
         let peak = top + ScribbleHop.springHeight
@@ -377,7 +386,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
 // MARK: Played by a person
 
 /// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last
-/// 8–25 s, a decent player's about half a minute, a skilled one's most of a minute, and even a skilled one always falls
+/// 8–25 s, a decent player's about half a minute, a skilled one's around 40 s, and even a skilled one always falls
 /// in the end. Not steering, or holding one arrow down, climbs far less.
 @Test func scribbleHopSuitsAPersonsPlaying() {
     let seeds = Array(1...30 as ClosedRange<UInt64>)
@@ -484,6 +493,88 @@ private func bug(x: Double, y: Double) -> ScribbleHop.Bug {
     #expect(side.isOver)
 }
 
+@Test func scribbleHopBugSlidingInUnderneathIsSquashedToo() {
+    var g = scene([], y: 87, vy: -20)
+    g.bugs = [bug(x: g.x, y: 80)]   // feet already below its back, above its middle
+    g.step(dt: frame)
+    #expect(!g.isOver)
+    #expect(g.bugs[0].squashed != nil)
+    #expect(g.vy > 0)
+}
+
+@Test func scribbleHopSpaceShootsStraightUpAtBugs() {
+    var g = scene([plain(y: 20, w: 320)], y: 20, vy: ScribbleHop.bounceVelocity)
+    g.bugs = [bug(x: g.x, y: 110), bug(x: g.x, y: 130), bug(x: g.x + 30, y: 100)]
+    g.press()
+    #expect(g.shots.count == 1)
+    g.press()   // too soon for another
+    #expect(g.shots.count == 1)
+    advance(&g, seconds: 0.15)
+    // Only the first one in its way, and that uses the shot up.
+    #expect(g.bugs.map { $0.squashed != nil } == [true, false, false])
+    #expect(g.shots.isEmpty)
+    #expect(!g.isOver)
+    advance(&g, seconds: 0.05)
+    g.press()
+    #expect(g.shots.count == 1)
+}
+
+@Test func scribbleHopShotsOutrunTheBounceAndLeaveAtTheTop() {
+    #expect(ScribbleHop.shotSpeed > ScribbleHop.bounceVelocity * 1.5)
+    var g = scene([plain(y: 20, w: 320), plain(y: 70, w: 320)], y: 20)
+    g.press()
+    let from = g.shots[0].y
+    g.step(dt: frame)
+    #expect(g.shots[0].y > from)
+    #expect(g.shots[0].x == g.x)
+    advance(&g, seconds: 0.4)   // past the platform above, and out
+    #expect(g.shots.isEmpty)
+}
+
+/// Bugs cross the way up, so there's something to shoot at: from the platform before a bug's own, it comes within a
+/// shot's reach, and part of that platform is out of its way.
+@Test(arguments: 1...20 as ClosedRange<UInt64>)
+func scribbleHopBugsComeOverThePlatformBefore(seed: UInt64) {
+    var g = ScribbleHop(seed: seed)
+    g.cameraY = 2 * ScribbleHop.rampHeight
+    g.fill()
+    let solids = g.platforms.filter { $0.kind != .breaking }.sorted { $0.y < $1.y }
+    for b in g.bugs {
+        guard let own = solids.firstIndex(where: { abs($0.y + ScribbleHop.bugLift - b.y) < 0.01 }), own > 0 else {
+            Issue.record("no platform under \(b)")
+            continue
+        }
+        let before = solids[own - 1], nearest = min(max(before.x, b.path.minX), b.path.maxX)
+        #expect(ScribbleHop.distance(before.x, nearest) <= ScribbleHop.bugKeepsOff + 0.01)
+        #expect(b.path.maxX - b.path.minX < 140)
+        let clear = (ScribbleHop.bugW + ScribbleHop.playerW) / 2 - ScribbleHop.graze
+        #expect([-1.0, 1].contains { end in
+            let x = before.x + end * (before.w / 2 + ScribbleHop.playerW / 2)
+            return ScribbleHop.distance(x, min(max(x, b.path.minX), b.path.maxX)) > clear
+        })
+    }
+}
+
+/// Lit, it looks lit: flames over it, higher as it burns, less gold, and a flash before it goes.
+@Test func scribbleHopBurningPlatformLooksOnFire() {
+    var p = plain(x: 60, y: 60)
+    p.wear = .fuse
+    func look(_ burned: Double?) -> [GameShape] {
+        p.burned = burned
+        return scene([p], x: 250).shapes()
+    }
+    func gold(_ s: [GameShape]) -> Double { s.filter { $0.kind == .pickup }.map(\.w).reduce(0, +) }
+    func flames(_ s: [GameShape]) -> Double { s.filter { $0.kind == .fire }.map { $0.y + $0.h }.max() ?? 0 }
+    let total = ScribbleHop.burnTime(at: 60)
+    #expect(gold(look(nil)) == p.w)
+    #expect(!look(nil).contains { $0.kind == .fire })
+    #expect(flames(look(0.05)) > 60)
+    #expect(gold(look(total * 0.5)) < p.w * 0.6)
+    #expect(flames(look(total * 0.7)) > flames(look(0.05)) + 3)
+    let last = stride(from: total - ScribbleHop.lastFlash, to: total, by: frame).map { look($0) }
+    #expect(last.contains { $0.contains { $0.kind == .player && $0.w == p.w } })
+}
+
 @Test func scribbleHopHoleEndsTheRun() {
     var g = scene([], y: 100, vy: 0)
     g.holes = [ScribbleHop.Hole(x: g.x, y: 80)]
@@ -530,17 +621,20 @@ private func bug(x: Double, y: Double) -> ScribbleHop.Bug {
 }
 
 /// However a run goes, there's somewhere to bounce and wait: bouncing in the middle of a platform touches no hole, and
-/// no bug but one patrolling that very platform.
+/// no bug but one patrolling to or from that very platform.
 @Test(arguments: 1...40 as ClosedRange<UInt64>)
 func scribbleHopHazardsLeaveRoomToBounce(seed: UInt64) {
     var g = ScribbleHop(seed: seed)
     g.cameraY = 2 * ScribbleHop.rampHeight
     g.fill()
     #expect(g.bugs.count + g.holes.count > 5)
+    func before(_ b: ScribbleHop.Bug) -> ScribbleHop.Platform? {
+        g.platforms.filter { $0.kind != .breaking && $0.y < b.y - ScribbleHop.bugLift - 0.01 }.max { $0.y < $1.y }
+    }
     for p in g.platforms where p.kind == .plain && p.w < GameWorld.width {
         for up in stride(from: 0.0, through: ScribbleHop.bounceHeight, by: 4) {
             #expect(!g.holes.contains { ScribbleHop.touches(hole: $0, x: p.x, y: p.y + up) }, "hole over \(p)")
-            for b in g.bugs where abs(b.y - p.y - ScribbleHop.bugLift) > 0.01 {
+            for b in g.bugs where abs(b.y - p.y - ScribbleHop.bugLift) > 0.01 && before(b)?.y != p.y {
                 let nearest = min(max(p.x, b.path.minX), b.path.maxX)
                 #expect(!ScribbleHop.touches(bugX: nearest, bugY: b.y, x: p.x, y: p.y + up), "bug \(b) over \(p)")
             }

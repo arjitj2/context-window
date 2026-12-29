@@ -446,12 +446,40 @@ public enum ScribbleHopAutopilot {
                 if ScribbleHop.distance(x, bx) < (ScribbleHop.bugW + ScribbleHop.playerW) / 2 + 2,
                    y < b.y + ScribbleHop.bugH, y + ScribbleHop.playerH > b.y {
                     // Just come down onto its back: a bounce.
-                    return vy < 0 && y - vy * dt * 1.5 >= b.y + ScribbleHop.bugH
+                    return vy < 0 && y - vy * dt >= b.y + ScribbleHop.bugH / 2
                 }
             }
             if g.holes.contains(where: { ScribbleHop.touches(hole: $0, x: x, y: y) }) { return false }
         }
         return true
+    }
+
+    /// How bouncing in place somewhere goes with the bugs about.
+    enum Stay: Int {
+        case hit, safe, shot
+    }
+
+    /// How bouncing in place at `x` on a platform whose top is at `top`, `t` s from now, goes: into a bug; clear of them
+    /// all, or down onto one; or under one early enough to shoot it.
+    static func stay(_ g: ScribbleHop, at x: Double, top: Double, from t: Double) -> Stay {
+        var stay = Stay.safe
+        for b in g.bugs where b.squashed == nil {
+            var s = 0.0
+            while s < ScribbleHop.airTime(height: 0) {
+                let y = top + ScribbleHop.bounceVelocity * s - ScribbleHop.gravity * s * s / 2
+                let bx = b.path.center(after: t + s)
+                if ScribbleHop.touches(bugX: bx, bugY: b.y, x: x, y: y) {
+                    if ScribbleHop.bounceVelocity < ScribbleHop.gravity * s, y > b.y + ScribbleHop.bugH / 2 { break }
+                    return .hit
+                }
+                if b.y - y > ScribbleHop.playerH + 6, b.y < top + 90, ScribbleHop.distance(x, bx) < ScribbleHop.bugW / 2 {
+                    stay = .shot
+                    break
+                }
+                s += 1.0 / 30
+            }
+        }
+        return stay
     }
 
     /// How far sideways the player gets in `t` s holding toward `direction` (±1), from its speed now.
@@ -479,6 +507,11 @@ public enum ScribbleHopAutopilot {
             if let s = p.spring {
                 spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
             }
+            // With a bug about, either end of the platform may be out of its way.
+            let bugNear = g.bugs.contains { $0.squashed == nil && $0.y > p.y - ScribbleHop.bugH && $0.y < p.y + ScribbleHop.bounceHeight + ScribbleHop.playerH }
+            if bugNear {
+                for end in [-1.0, 1] { spots.append((p.center(after: t) + end * (p.w / 2 + 2), 5, p.y)) }
+            }
             for var spot in spots {
                 // A platform higher up over the spot would catch the player first, so it can't be landed on.
                 let covered = g.platforms.contains { q in
@@ -491,15 +524,19 @@ public enum ScribbleHopAutopilot {
                 // Over a wide platform already (the floor): stay put; otherwise come in well inside its end.
                 let inside = max(0, spot.half - 12)
                 spot.x = abs(delta) <= inside ? g.x : ScribbleHop.wrap(spot.x - (delta > 0 ? inside : -inside))
-                guard isClear(g, to: spot.x, landingIn: t) else { continue }
                 let above = p.y > from
-                // Rising, one above the platform it bounced from beats any other.
-                let value = spot.value + (rising && above ? 100_000 : 0)
+                let clear = isClear(g, to: spot.x, landingIn: t)
+                // Rising, one above the platform it bounced from beats any other. With a bug about, somewhere it can
+                // bounce on beats that, best of all where it gets to shoot, and a platform with the bug on it is no use
+                // yet. Into a bug or a hole on the way there is the last resort.
+                let stay = bugNear ? stay(g, at: spot.x, top: p.y, from: t) : nil
+                let value = spot.value + (rising && above && stay != .hit ? 100_000 : 0)
+                    + (stay == .shot ? 250_000 : stay == .safe ? 200_000 : 0) - (clear ? 0 : 1_000_000)
                 if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), value > best?.value ?? -.infinity {
                     best = (value, spot.x)
                 }
                 let rank = abs(delta) + (above ? 0 : 1000)
-                if rank < fallback?.distance ?? .infinity { fallback = (rank, spot.x) }
+                if clear, stay != .hit, rank < fallback?.distance ?? .infinity { fallback = (rank, spot.x) }
             }
         }
         // Rising with none above in reach: get under the nearest one above, to bounce again from the same platform.
@@ -525,6 +562,17 @@ public enum ScribbleHopAutopilot {
         let want = steer(g)
         hold(&g, .left, want < 0)
         hold(&g, .right, want > 0)
+        if g.shots.isEmpty, hasShot(g) { g.press() }
+    }
+
+    /// Whether a shot now would meet a bug in view.
+    static func hasShot(_ g: ScribbleHop) -> Bool {
+        let from = g.y + ScribbleHop.playerH
+        return g.bugs.contains { b in
+            guard b.squashed == nil, b.y > from, b.y < g.cameraY + GameWorld.height - ScribbleHop.bugH else { return false }
+            let t = (b.y - from) / ScribbleHop.shotSpeed
+            return ScribbleHop.distance(g.x, b.path.center(after: t)) < (ScribbleHop.bugW + ScribbleHop.shotW) / 2
+        }
     }
 
     private static func hold(_ g: inout ScribbleHop, _ key: ArrowKey, _ down: Bool) {

@@ -21,6 +21,8 @@ public struct GameShape: Equatable, Sendable {
         case water
         /// The night's sky, the hills under it and its bright edge, in Little Feathers.
         case night, nightHill, nightEdge
+        /// Flames: burning platforms in Scribble Hop.
+        case fire
     }
 
     public var kind: Kind

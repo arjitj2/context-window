@@ -1,7 +1,7 @@
 import Foundation
 
 /// Bounce up a column of platforms: the player bounces by itself, ←/→ held steer it, and leaving one side brings it
-/// in at the other. Platforms are landed on only while falling. Plain ones bounce, moving ones slide sideways,
+/// in at the other. Space shoots straight up. Platforms are landed on only while falling. Plain ones bounce, moving ones slide sideways,
 /// breaking ones crumble with no bounce, and a spring on top bounces much higher. The view follows the highest point
 /// and never moves down; falling below it ends the run. The score is the height climbed.
 ///
@@ -14,7 +14,7 @@ import Foundation
 /// the one before it, sideways included, wherever on it the player bounces and however fast it's going.
 public struct ScribbleHop: MiniGame {
     public static let title = "Scribble Hop"
-    public var keyHints: [KeyHint] { [KeyHint("←→", "steer")] }
+    public var keyHints: [KeyHint] { [KeyHint("←→", "steer"), KeyHint("space", "shoot")] }
     public var usesArrows: Bool { true }
 
     enum Kind: Equatable {
@@ -32,7 +32,7 @@ public struct ScribbleHop: MiniGame {
     }
 
     /// A bug going back and forth over a platform. Touching it ends the run, except from above: that squashes it and
-    /// bounces the player.
+    /// bounces the player. A shot squashes it too.
     struct Bug: Equatable {
         /// Where it goes, moving like a platform: `x` is its center, `y` its bottom.
         var path: Platform
@@ -40,6 +40,11 @@ public struct ScribbleHop: MiniGame {
         var squashed: Double?
         var x: Double { path.x }
         var y: Double { path.y }
+    }
+
+    /// A shot going straight up: its center sideways, and the height of its bottom.
+    struct Shot: Equatable {
+        var x, y: Double
     }
 
     /// A hole in the page, around this center. Falling in ends the run.
@@ -117,21 +122,30 @@ public struct ScribbleHop: MiniGame {
     static let rampHeight = 3000.0
     /// The top of the platform the player starts on.
     static let startTop = 14.0
-    /// Moving platforms come from this height, springs from `springFrom`.
     /// The heights each kind of stretch comes from, in the order they're met.
     static let tricks: [(stretch: Stretch, from: Double)] = [(.sliding, 180), (.vanishing, 340), (.bugs, 600), (.fuses, 900),
                                                              (.holes, 1200), (.mixed, 1600)]
     /// Seconds a fuse burns, from when the player first gets as high as its platform: at the start and at the end
     /// of the ramp.
-    static let startBurn = 2.6, endBurn = 1.7
+    static let startBurn = 1.9, endBurn = 1.35
+    /// It flashes for this long before it's gone.
+    static let lastFlash = 0.5
     static let bugW = 14.0, bugH = 9.0
     /// A bug's bottom is this far above its platform.
     static let bugLift = 9.0
+    /// Over the platform before its own, a bug's center stops this far short of the middle.
+    static let bugKeepsOff = 4.0
     static let holeRadius = 9.0
-    /// Hits on bugs and holes count this far inside the player's outline, so a graze is forgiven.
+    /// Shots go up at `shotSpeed`, well over what a bounce leaves at, at most one every `shotEvery` s.
+    static let shotSpeed = 460.0, shotEvery = 0.18, shotW = 3.0, shotH = 7.0
+    /// Space does nothing for this long after a run ends, so shooting to the last doesn't skip the score.
+    static let restartDelay = 0.5
+    /// Hits on bugs and holes count this far inside the player's outline, so a graze is forgiven; a shot this far past a
+    /// bug still hits it.
     static let graze = 2.0
     /// Past `creepFrom`, the view climbs by itself at `startCreep` px/s, up to `endCreep` at `rampHeight`.
     static let creepFrom = 250.0, startCreep = 4.0, endCreep = 14.0
+    /// Moving platforms come from this height, springs from `springFrom`.
     static let movingFrom = 180.0, springFrom = 600.0, springChance = 0.13
     /// At the start the next platform is at most this share of the way sideways it could be, widening to all of
     /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there (none at all:
@@ -163,6 +177,9 @@ public struct ScribbleHop: MiniGame {
     var platforms: [Platform] = []
     var bugs: [Bug] = []
     var holes: [Hole] = []
+    private(set) var shots: [Shot] = []
+    /// Seconds until it can shoot again, and seconds since the run ended.
+    private var reload = 0.0, overFor = 0.0
     /// The stretch being made, how many of its platforms are still to come, and how many tricks have been met.
     private var stretch = Stretch.calm, stretchLeft = 4, met = 0
     private(set) var heldLeft = false, heldRight = false
@@ -193,12 +210,18 @@ public struct ScribbleHop: MiniGame {
 
     public mutating func press() {
         if isOver {
+            guard overFor >= Self.restartDelay else { return }
             let (left, right) = (heldLeft, heldRight)
             self = ScribbleHop(seed: seed &+ 1)
             heldLeft = left
             heldRight = right
         }
-        guard !isStarted else { return }
+        guard !isStarted else {
+            guard reload <= 0 else { return }
+            shots.append(Shot(x: x, y: y + Self.playerH))
+            reload = Self.shotEvery
+            return
+        }
         isStarted = true
         vy = Self.bounceVelocity
     }
@@ -221,12 +244,15 @@ public struct ScribbleHop: MiniGame {
     }
 
     public mutating func step(dt: Double) {
-        guard isStarted, !isOver else { return }
         let dt = min(dt, maxStep)
+        if isOver { overFor += dt }
+        guard isStarted, !isOver else { return }
+        reload -= dt
         squash = max(0, squash - dt)
         for i in bugs.indices {
             if let t = bugs[i].squashed { bugs[i].squashed = t + dt } else { bugs[i].path.slide(dt) }
         }
+        moveShots(dt)
         for i in platforms.indices {
             platforms[i].slide(dt)
             if platforms[i].wear == .fuse, platforms[i].broken == nil {
@@ -270,6 +296,21 @@ public struct ScribbleHop: MiniGame {
     static func burnTime(at height: Double) -> Double { startBurn + (endBurn - startBurn) * difficulty(at: height) }
     static func creep(difficulty d: Double) -> Double { startCreep + (endCreep - startCreep) * d }
 
+    /// Shots go through platforms and holes, up to the top of the view. One that meets a bug on its way squashes it.
+    private mutating func moveShots(_ dt: Double) {
+        shots = shots.compactMap { s in
+            let rise = Self.shotSpeed * dt
+            if let hit = bugs.indices.filter({ i in
+                bugs[i].squashed == nil && Self.distance(s.x, bugs[i].x) < (Self.bugW + Self.shotW) / 2 + Self.graze
+                    && s.y < bugs[i].y + Self.bugH && s.y + Self.shotH + rise > bugs[i].y
+            }).min(by: { bugs[$0].y < bugs[$1].y }) {
+                bugs[hit].squashed = 0
+                return nil
+            }
+            return s.y + rise < cameraY + GameWorld.height ? Shot(x: s.x, y: s.y + rise) : nil
+        }
+    }
+
     private func touchesHazard() -> Bool {
         bugs.contains { $0.squashed == nil && Self.touches(bugX: $0.x, bugY: $0.y, x: x, y: y) }
             || holes.contains { Self.touches(hole: $0, x: x, y: y) }
@@ -288,10 +329,10 @@ public struct ScribbleHop: MiniGame {
     /// The player's feet came down from `before` to `y` this step: bounce off the highest surface crossed. A breaking
     /// platform crossed on the way crumbles and the fall goes on.
     private mutating func land(from before: Double) {
-        // Coming down on a bug squashes it.
+        // Coming down on a bug squashes it, also when it slides in underneath: feet above its middle are enough.
         for i in bugs.indices where bugs[i].squashed == nil {
             let top = bugs[i].y + Self.bugH
-            if before >= top - Self.graze, y <= top, Self.distance(x, bugs[i].x) < (Self.bugW + Self.playerW) / 2 {
+            if before >= bugs[i].y + Self.bugH / 2, y <= top, Self.distance(x, bugs[i].x) < (Self.bugW + Self.playerW) / 2 {
                 bugs[i].squashed = 0
                 y = max(y, top)
                 vy = Self.bounceVelocity
@@ -467,9 +508,9 @@ public struct ScribbleHop: MiniGame {
         }
     }
 
-    /// Sometimes a bug over `p`, or a hole just past it, in the stretches that have them. A bug keeps clear of the
-    /// platform before, `from`, and both platforms last, so there's always somewhere to wait for it to move off. A
-    /// hole is on the far side of `p`, out of the way in.
+    /// Sometimes a bug over `p`, or a hole just past it, in the stretches that have them. A bug goes back and forth
+    /// between the platform before, `from`, and `p`; both last, so there's somewhere to shoot it from, or to wait for it
+    /// to move off. A hole is on the far side of `p`, out of the way in.
     private mutating func addHazard(over p: Platform, from: Platform, difficulty d: Double) {
         let bug: Bool
         switch stretch {
@@ -484,13 +525,14 @@ public struct ScribbleHop: MiniGame {
         if bug {
             guard p.wear == .lasting, from.wear == .lasting, from.kind == .plain, abs(across) >= 24,
                   bugs.last.map({ p.y - $0.y > 70 }) ?? true else { return }
-            // From just inside `p` to well past it, as far as there's room for.
-            let near = p.x - side * min(8, abs(across) - 24)
-            guard let far = stride(from: Double.random(in: 50...66, using: &rng), through: 32, by: -6).lazy.map({ p.x + side * $0 })
+            // From over the near half of `from` to past `p`, as far as there's room for: across the way up, so it takes
+            // a shot, or good timing. Bouncing on the other half of `from` is out of its way.
+            let near = p.x - across + side * Self.bugKeepsOff
+            guard let far = stride(from: Double.random(in: 14...34, using: &rng), through: 0, by: -4).lazy.map({ p.x + side * $0 })
                 .first(where: { far in
                     let lo = min(near, far), hi = max(near, far)
                     return lo >= Self.bugW / 2 && hi <= GameWorld.width - Self.bugW / 2
-                        && self.leavesRoomToBounce(lo...hi, halfWidth: Self.bugW / 2, bottom: p.y + Self.bugLift)
+                        && self.leavesRoomToBounce(lo...hi, halfWidth: Self.bugW / 2, bottom: p.y + Self.bugLift, besides: from)
                 }) else { return }
             let lo = min(near, far), hi = max(near, far)
             var path = Platform(kind: .moving, x: Double.random(in: lo...hi, using: &rng), y: p.y + Self.bugLift, w: Self.bugW)
@@ -513,11 +555,12 @@ public struct ScribbleHop: MiniGame {
         }
     }
 
-    /// Whether the player can bounce in place on any platform made so far (not counting the one a hazard is put over),
-    /// wherever it slides, without touching a hazard over `span` whose bottom is at `bottom`.
-    private func leavesRoomToBounce(_ span: ClosedRange<Double>, halfWidth: Double, bottom: Double) -> Bool {
+    /// Whether the player can bounce in place on any platform made so far (not counting the one a hazard is put over, or
+    /// `other`), wherever it slides, without touching a hazard over `span` whose bottom is at `bottom`.
+    private func leavesRoomToBounce(_ span: ClosedRange<Double>, halfWidth: Double, bottom: Double,
+                                    besides other: Platform? = nil) -> Bool {
         platforms.allSatisfy { q in
-            guard q.kind != .breaking, q.y + Self.bounceHeight + Self.playerH > bottom else { return true }
+            guard q.kind != .breaking, q != other, q.y + Self.bounceHeight + Self.playerH > bottom else { return true }
             // The nearest the two get, around the wrap.
             let between = Self.shortest((span.lowerBound + span.upperBound) / 2 - (q.span.lowerBound + q.span.upperBound) / 2)
             let reach = (span.upperBound - span.lowerBound + q.span.upperBound - q.span.lowerBound) / 2
@@ -652,6 +695,8 @@ public struct ScribbleHop: MiniGame {
 
         for b in bugs { out.append(contentsOf: Self.bugShapes(b, bottom: b.y - cameraY)) }
 
+        for s in shots { out.append(GameShape(.player, x: s.x - Self.shotW / 2, y: s.y - cameraY, w: Self.shotW, h: Self.shotH)) }
+
         // The player, squashed for a moment after a bounce, with a nub on the side it faces. Near a side it shows
         // at both, as it wraps.
         let w = squash > 0 ? Self.playerW + 3 : Self.playerW, h = squash > 0 ? Self.playerH - 3 : Self.playerH
@@ -666,29 +711,41 @@ public struct ScribbleHop: MiniGame {
         return out.compactMap(Self.clipped)
     }
 
-    /// A platform good for one bounce: a dotted line, whose dots scatter once it's used. One with a fuse: gold, burning
-    /// orange from both ends in, then a puff.
+    /// A platform good for one bounce: solid white, shrinking to nothing once it's used. One with a fuse: gold, and on
+    /// fire once lit. Flames eat in from both ends and grow, what's left of the gold shrinks to the middle, sparks fly
+    /// up, and it flashes just before it's gone, in a burst.
     private static func wornShapes(_ p: Platform, left: Double, top: Double) -> [GameShape] {
         if p.wear == .once {
-            guard (p.broken ?? 0) < 0.25 else { return [] }
-            let dots = 4, gap = 2.5, w = (p.w - gap * Double(dots - 1)) / Double(dots), t = p.broken ?? 0
-            return (0..<dots).map { i in
-                let n = Double(i), drop = i % 2 == 1 ? 30 * t : 0
-                return GameShape(.metal, x: left + n * (w + gap) + (n - 1.5) * 30 * t, y: top - thickness - drop, w: w, h: thickness)
-            }
+            let w = p.w * (1 - (p.broken ?? 0) / 0.15)
+            return w > 0 ? [GameShape(.player, x: p.x - w / 2, y: top - thickness, w: w, h: thickness)] : []
         }
         if let t = p.broken {
-            guard t < 0.25 else { return [] }
-            let spread = 8 + 40 * t, up = 30 * t
-            return [(-1.0, up), (0.0, 0.0), (1.0, up)].map { (side, rise) in
-                GameShape(.hazard, x: p.x - 1.5 + side * spread, y: top - thickness + rise, w: 3, h: 3)
+            guard t < 0.3 else { return [] }
+            return (0..<6).map { i in
+                let side = Double(i) - 2.5, up = (i % 2 == 0 ? 70 : 40) * t - 200 * t * t
+                return GameShape(i % 2 == 0 ? .fire : .hazard, x: p.x - 1.5 + side * (4 + 25 * t), y: top - thickness + up, w: 3, h: 3)
             }
         }
-        let burnt = min((p.burned ?? 0) / burnTime(at: p.y), 1) * p.w / 2
-        var out = [GameShape(.pickup, x: left, y: top - thickness, w: p.w, h: thickness)]
-        if burnt > 0 {
-            out.append(GameShape(.hazard, x: left, y: top - thickness, w: burnt, h: thickness))
-            out.append(GameShape(.hazard, x: left + p.w - burnt, y: top - thickness, w: burnt, h: thickness))
+        guard let burned = p.burned else { return [GameShape(.pickup, x: left, y: top - thickness, w: p.w, h: thickness)] }
+        let total = burnTime(at: p.y), share = min(burned / total, 1)
+        let flash = total - burned < lastFlash && Int(burned * 16) % 2 == 0
+        var out = [GameShape(flash ? .player : .fire, x: left, y: top - thickness, w: p.w, h: thickness)]
+        let gold = p.w * (1 - share)
+        if !flash, gold > 1 { out.append(GameShape(.pickup, x: p.x - gold / 2, y: top - thickness, w: gold, h: thickness)) }
+        // Flames along the top, flickering, tallest where it has burned longest: at the ends, then all along.
+        let flames = Int(p.w / 4), each = p.w / Double(flames)
+        for i in 0..<flames {
+            let at = (Double(i) + 0.5) * each, inward = abs(at - p.w / 2) / (p.w / 2)
+            let heat = min(max(share * 1.5 - (1 - inward) * 0.6, 0) + 0.15, 1)
+            let flicker = 0.7 + 0.3 * sin(burned * 26 + Double(i) * 2.4)
+            let h = 2 + 9 * heat * flicker
+            out.append(GameShape(.fire, x: left + at - each / 2, y: top - 1, w: each, h: h))
+            if h > 5 { out.append(GameShape(.hazard, x: left + at - each / 4, y: top - 1, w: each / 2, h: h * 0.55)) }
+        }
+        for i in 0..<3 {
+            let t = (burned * 1.8 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+            let across = p.w * (0.2 + 0.3 * Double(i)) + 2 * sin(burned * 9 + Double(i))
+            out.append(GameShape(.hazard, x: left + across, y: top + 5 + 14 * t, w: 1.5, h: 1.5))
         }
         return out
     }
