@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var gameView: GameView!
     private var sudoku: SudokuGame?
     private var minesweeper: MinesweeperGame?
+    private var merge: MergeGame?
     private var chess: ChessGame?
     private var strip: QueueStripView!
     private var hotKey: HotKey?
@@ -116,12 +117,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.makeMinefield(level)
         }
         let chess = ChessGame(store: ChessStore(file: paths.chessFile))
+        let merge = MergeGame(store: MergeStore(file: paths.mergeFile))
         self.sudoku = sudoku
+        self.merge = merge
         self.minesweeper = minesweeper
         self.chess = chess
         loadChessPuzzles()
         gameView = GameView(frame: NSRect(origin: .zero, size: panel.frame.size),
-                            boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
+                            boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess),
+                                     MergePanelBoard(merge)])
         gameView.autoresizingMask = [.width, .height]
         // The panel may already be key here (AppKit makes it key for the click that asked), so take focus anyway:
         // that records the app to hand back to and makes the game view first responder.
@@ -206,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sudoku?.save(now: Date())
         minesweeper?.save(now: Date())
         chess?.save(now: Date())
+        merge?.save(now: Date())
     }
 
     private func startPause(_ length: Pause.Length) {

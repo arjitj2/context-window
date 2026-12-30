@@ -114,3 +114,22 @@ final class ChessPanelBoard: PanelBoard {
         return nil
     }
 }
+
+final class MergePanelBoard: PanelBoard {
+    let merge: MergeGame
+    init(_ merge: MergeGame) { self.merge = merge }
+
+    var game: any BoardGame { merge }
+    var areaHeight: CGFloat { MergeRenderer.areaHeight }
+
+    func drawHeader(left: NSPoint, rightX: CGFloat) {
+        MergeRenderer(area: .zero).drawHeader(merge, left: left, rightX: rightX)
+    }
+
+    func draw(in area: NSRect, isKey: Bool) {
+        MergeRenderer(area: area).draw(merge, isKey: isKey)
+    }
+
+    /// Merge is played with the arrows only: a click never plays a move.
+    func clickAction(at point: NSPoint, in area: NSRect, button: BoardClick) -> ((Date) -> Void)? { nil }
+}

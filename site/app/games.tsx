@@ -80,6 +80,13 @@ const longer: (Game & { detail: string })[] = [
     image: "/games/chess.png",
     alt: "A chess puzzle with the white bishop picked up and its moves marked",
   },
+  {
+    name: "Merge",
+    detail: "4×4",
+    line: "Slide the tiles and equal ones merge, 2 into 4 into 8 and on up. One move per thought, and ⌘Z takes one back.",
+    image: "/games/merge.png",
+    alt: "Merge: a 4×4 board of numbered tiles, the biggest a 64",
+  },
 ];
 
 /** A longer game's still: the board games are 560×500 at 2x. */
@@ -95,7 +102,7 @@ export function Games() {
     <section className="section games" aria-labelledby="games-title">
       <header className="section-head">
         <h2 id="games-title">
-          Eleven small games, <em>one key away.</em>
+          Twelve small games, <em>one key away.</em>
         </h2>
       </header>
 

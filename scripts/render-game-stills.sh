@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders one still picture per board game (Sudoku, Minesweeper, Chess) for the site's games catalog:
+# Renders one still picture per board game (Sudoku, Minesweeper, Chess, Merge) for the site's games catalog:
 # site/public/games/<name>.png. The quick games get looping clips instead (scripts/render-game-clips.sh).
 #
 # Builds the app, copies it to a temporary folder and runs the COPY once per game with
@@ -29,6 +29,7 @@ STILLS=(
   "sudoku"         # part filled, with pencil marks
   "minesweeper"    # opened from its start, two flags
   "chess"          # the piece to move picked up
+  "merge"          # 90 slides in, up to a 64
 )
 
 for still in "${STILLS[@]}"; do
@@ -46,8 +47,8 @@ for still in "${STILLS[@]}"; do
     exit 1
   fi
   case "$name" in
-    # The board games: the same 560×500 frame for all three, the board centered on the panel's color.
-    sudoku|minesweeper|chess) FRAME="crop='min(iw,560)':'min(ih,500)',pad=560:500:(ow-iw)/2:(oh-ih)/2:color=0x242424," ;;
+    # The board games: the same 560×500 frame for all four, the board centered on the panel's color.
+    sudoku|minesweeper|chess|merge) FRAME="crop='min(iw,560)':'min(ih,500)',pad=560:500:(ow-iw)/2:(oh-ih)/2:color=0x242424," ;;
     *) FRAME="" ;;
   esac
   # A palette of the board's few flat colors keeps each picture small.

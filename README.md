@@ -44,6 +44,7 @@ Longer games, a few moves per wait, kept as you left them:
 - **Sudoku** (easy, medium, hard): every puzzle has one solution and is made on your Mac, with hints when you're stuck.
 - **Minesweeper** (easy, medium, hard): no guessing needed; every board can be cleared by logic alone.
 - **Chess puzzles** (easy, medium, hard): find the winning line in a position from a real game.
+- **Merge**: slide numbered tiles with the arrows; equal tiles merge into their sum. Play until no move is left.
 
 Tab switches games.
 
