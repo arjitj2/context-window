@@ -1,4 +1,4 @@
-/// Logical game space. y points up, origin at bottom-left.
+/// Logical game space. y points up, origin at bottom-left. A game can show more height (`MiniGame.viewHeight`).
 public enum GameWorld {
     public static let width = 320.0
     public static let height = 140.0
@@ -9,10 +9,20 @@ public struct GameShape: Equatable, Sendable {
         case player, hazard, ground, block, accent
         /// The shaded face of a block, darker than `block` (a train's front in Railway Runners).
         case blockFace
-        /// Something to climb, and its shaded side (a ramp in Railway Runners).
+        /// Something to climb, and its shaded side (a ramp in Railway Runners, the hills in Little Feathers).
         case path, pathFace
         /// Something to pick up (a coin in Railway Runners).
         case pickup
+        /// Wood: logs in Jaywalk Avenue, platforms that break in Scribble Hop.
+        case wood
+        /// Metal: springs in Scribble Hop.
+        case metal
+        /// Water: rivers in Jaywalk Avenue.
+        case water
+        /// The night's sky, the hills under it and its bright edge, in Little Feathers.
+        case night, nightHill, nightEdge
+        /// Flames: burning platforms in Scribble Hop.
+        case fire
     }
 
     public var kind: Kind
@@ -51,6 +61,8 @@ public protocol MiniGame {
     var score: Int { get }
     var isStarted: Bool { get }
     var isOver: Bool { get }
+    /// How much height it shows: `GameWorld.height`, or more for a game that goes up. The panel grows to fit.
+    static var viewHeight: Double { get }
     mutating func press()
     /// The action key was let go. Games that don't care about holding ignore it.
     mutating func release()
@@ -66,6 +78,7 @@ public protocol MiniGame {
 }
 
 extension MiniGame {
+    public static var viewHeight: Double { GameWorld.height }
     public mutating func release() {}
     public var usesArrows: Bool { false }
     public mutating func arrow(_ key: ArrowKey) {}

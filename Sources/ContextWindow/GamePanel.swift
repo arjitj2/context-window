@@ -5,7 +5,7 @@ import ContextWindowCore
 /// and only becomes key when FocusHandoff asks, so the user's editor keeps the keyboard.
 final class GamePanel: NSPanel {
     static let width: CGFloat = 360
-    /// Header + game area + the game's keys line for the arcade games (Sudoku's is taller: `GameView.gameAreaHeight`).
+    /// Header + game area + the game's keys line for most arcade games (Scribble Hop and the board games are taller: `GameView.gameAreaHeight`).
     /// The status list's height is added on top of this.
     static let gameHeight: CGFloat = 182
     /// How dark the tint over the see-through background is.
