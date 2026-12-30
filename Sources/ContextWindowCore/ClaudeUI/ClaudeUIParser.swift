@@ -11,10 +11,13 @@ public struct ClaudeUIState: Equatable, Sendable {
         public let key: String
         public let title: String
         public let status: Status
-        public init(key: String, title: String, status: Status) {
+        /// Another thread started it: its row says "Started by Claude from …".
+        public let isSideSession: Bool
+        public init(key: String, title: String, status: Status, isSideSession: Bool = false) {
             self.key = key
             self.title = title
             self.status = status
+            self.isSideSession = isSideSession
         }
     }
 
@@ -34,7 +37,8 @@ public struct ClaudeUIState: Equatable, Sendable {
 public enum ClaudeUIParser {
     // Classes each element must carry, matched as whole names in any order: Claude's updates reorder
     // class lists and add or drop unrelated ones (2026-12-03: the heading gained `box-content` in front).
-    static let sidebarLinkClasses: Set<Substring> = ["w-full", "shrink-0", "border-none", "text-start"]
+    /// A sidebar row carries all of one of these: Claude 20.10192's own row class, or the older layout's utilities.
+    static let sidebarLinkClasses: [Set<Substring>] = [["sb-row-main"], ["w-full", "shrink-0", "border-none", "text-start"]]
     static let headingClasses: Set<Substring> = ["flex", "items-center", "min-w-[32px]"]
     static let stepClasses: Set<Substring> = ["cds-reset", "inline-flex", "h-[1lh]"]
 
@@ -48,7 +52,7 @@ public enum ClaudeUIParser {
     /// Sidebar threads with the index of their link node (so the app can press it).
     public static func sidebarThreads(_ nodes: [UINode]) -> [(index: Int, thread: ClaudeUIState.Thread)] {
         nodes.indices.compactMap { i in
-            guard nodes[i].role == "AXLink", hasClasses(nodes[i].cls, sidebarLinkClasses),
+            guard nodes[i].role == "AXLink", sidebarLinkClasses.contains(where: { hasClasses(nodes[i].cls, $0) }),
                   let thread = thread(at: i, in: nodes) else { return nil }
             return (i, thread)
         }
@@ -83,14 +87,20 @@ public enum ClaudeUIParser {
             guard let m = idPattern.firstMatch(in: dom, range: range), let r = Range(m.range(at: 1), in: dom) else { return nil }
             return String(dom[r])
         }.first
-        return .init(key: id ?? "title:\(title)", title: title, status: status(texts.dropFirst().first))
+        // After the title: who started it (side sessions only), its status if it has one, then its folder and PRs.
+        let details = texts.dropFirst()
+        let isSideSession = details.first?.hasPrefix("Started by ") == true
+        return .init(key: id ?? "title:\(title)", title: title,
+                     status: status(isSideSession ? details.dropFirst().first : details.first), isSideSession: isSideSession)
     }
 
     static func status(_ subtitle: String?) -> ClaudeUIState.Status {
         guard let s = subtitle?.lowercased() else { return .idle }
         if s == "running" { return .running }
         if s.hasPrefix("unread") { return .unread }
-        if ["needs", "approval", "permission", "waiting for you", "input"].contains(where: s.contains) { return .needsInput }
+        // Whole words: a row without a status has its folder's name here, which may contain one of them.
+        let words = s.split(separator: " ")
+        if s.contains("waiting for you") || ["needs", "approval", "permission", "input"].contains(where: words.contains) { return .needsInput }
         return .idle
     }
 }
