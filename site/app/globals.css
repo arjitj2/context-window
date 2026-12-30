@@ -842,17 +842,19 @@ h2 em {
   border: 1px solid var(--rule);
 }
 
+/* The Tab note runs the full width under the quick games, the key beside its text. */
 .game-tab {
+  grid-column: 1 / -1;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
   background: transparent;
   border-style: dashed;
 }
 
 .tab-key {
-  align-self: flex-start;
+  flex: none;
   padding: 8px 16px;
   border-radius: 10px;
   background: var(--paper-hi);

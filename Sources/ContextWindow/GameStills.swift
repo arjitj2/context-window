@@ -27,8 +27,8 @@ enum GameStills {
         let chess = ChessGame(store: ChessStore(file: tempDir.appendingPathComponent("chess.json"))) { $0.first }
         let gameView = GameView(frame: .zero, boards: [SudokuPanelBoard(sudoku), MinesweeperPanelBoard(minesweeper), ChessPanelBoard(chess)])
         gameView.forcePlaying = true
-        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", SudokuGame.title, MinesweeperGame.title,
-                           ChessGame.title].first(where: { $0.lowercased() == name.lowercased() }),
+        guard let title = ["Runner", "Stacker", "Flap", "Cave", "Orbit", "Meter", "Flip", RailwayRunners.title, SudokuGame.title, MinesweeperGame.title,
+                           ChessGame.title].first(where: { Self.key($0) == Self.key(name) }),
               gameView.show(title) else { return nil }
 
         // The panel at the current game's height with no status list under it; only the game is kept. It's made
@@ -111,6 +111,11 @@ enum GameStills {
             gameView.advance(by: dt)
             drawn(frame)
         }
+    }
+
+    /// A game's name as the command line gives it: any case, spaces and dashes left out ("railwayrunners").
+    private static func key(_ name: String) -> String {
+        name.lowercased().filter { $0 != " " && $0 != "-" }
     }
 
     private static func strings(_ value: String?) -> [String] {

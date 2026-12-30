@@ -11,7 +11,7 @@
 # Each clip is LENGTH seconds of play starting at the game's own moment. The FADE seconds played after it
 # are cross-faded over its start, so the last frame leads straight into the first and the loop has no cut.
 #
-#   scripts/render-game-clips.sh [game …]     # default: all seven quick games
+#   scripts/render-game-clips.sh [game …]     # default: all eight quick games
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,10 +31,11 @@ from_of() {
     orbit)   echo 1.0 ;;   # the first obstacles are landing
     meter)   echo 0.3 ;;   # the needle heads for the first zone
     flip)    echo 1.0 ;;   # the first obstacles are close
+    railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
   esac
 }
 GAMES=("$@")
-[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip)
+[ ${#GAMES[@]} -gt 0 ] || GAMES=(runner stacker flap cave orbit meter flip railwayrunners)
 
 scripts/build-app.sh
 
