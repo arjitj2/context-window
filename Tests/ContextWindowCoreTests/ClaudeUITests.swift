@@ -24,7 +24,7 @@ private func fixtureNodes() throws -> [UINode] {
         .init(key: "session_01CLOUDB", title: "Usage spike", status: .running),
         .init(key: "session_01CLOUDC", title: "Onboarding progress", status: .unread),
         .init(key: "session_01CLOUDD", title: "Deploy check", status: .needsInput),
-        .init(key: "title:Storage redesign", title: "Storage redesign", status: .idle),
+        .init(key: "title:Storage redesign", title: "Storage redesign", status: .idle, isSideSession: true),
     ])
 }
 
@@ -265,4 +265,172 @@ private func open(_ title: String, _ threads: [ClaudeUIState.Thread]) -> ClaudeU
     #expect(!ClaudeUIParser.hasClasses("flex items-center", ClaudeUIParser.headingClasses))
     #expect(!ClaudeUIParser.hasClasses("flexbox items-center min-w-[32px]", ClaudeUIParser.headingClasses))
     #expect(!ClaudeUIParser.hasClasses(nil, ClaudeUIParser.headingClasses))
+}
+
+// MARK: The sidebar rows of Claude 20.10192 (`sb-row-main`, seen 2026-12-30)
+
+/// One sidebar row as that version lays it out: a link, a label group, then the title and its details as texts.
+private func sidebarRow(_ texts: [String], dom: String = "_r_51_") -> [UINode] {
+    [UINode(depth: 0, role: "AXLink", title: texts.joined(separator: " "), dom: "_r_50_", cls: "sb-row-main hit-row-main"),
+     UINode(depth: 1, role: "AXGroup", dom: dom, cls: "block min-w-0 overflow-x-clip")]
+        + texts.map { UINode(depth: 2, role: "AXStaticText", value: $0) }
+}
+
+@Test func currentSidebarRowsCarryIdsTitlesAndStatus() {
+    let nodes = sidebarRow(["Rework plan", "Awaiting input", "webapp"], dom: "_r_3s_session_01CLOUDA")
+        + sidebarRow(["Usage spike", "Running"])
+        + sidebarRow(["Market notes", "webapp · Merged"])
+        + sidebarRow(["Data model"])
+    #expect(ClaudeUIParser.parse(nodes).threads == [
+        .init(key: "session_01CLOUDA", title: "Rework plan", status: .needsInput),
+        .init(key: "title:Usage spike", title: "Usage spike", status: .running),
+        .init(key: "title:Market notes", title: "Market notes", status: .idle),
+        .init(key: "title:Data model", title: "Data model", status: .idle),
+    ])
+}
+
+@Test func sideSessionRowKeepsItsStatusAndIsMarked() {
+    let nodes = sidebarRow(["Fix the feed", "Started by Claude from Rework plan", "Running", "webapp"])
+    #expect(ClaudeUIParser.parse(nodes).threads == [
+        .init(key: "title:Fix the feed", title: "Fix the feed", status: .running, isSideSession: true),
+    ])
+}
+
+@Test func aFolderNameIsNotMistakenForAStatus() {
+    #expect(ClaudeUIParser.parse(sidebarRow(["Tidy up", "input-forms"])).threads.first?.status == .idle)
+}
+
+@Test func cloudSideSessionsGetNoEvents() {
+    let tracker = ClaudeUITracker()
+    let row = ClaudeUIState.Thread(key: "title:Fix the feed", title: "Fix the feed", status: .running, isSideSession: true)
+    var s = open("Fix the feed", [row])
+    var seen: [String] = []
+    for i in 0..<10 {
+        s.openStopVisible = i > 2   // it's the open thread, and gets to work
+        seen += signals(tracker.update(s, focusedSession: "session_SIDE", now: t(Double(i))))
+    }
+    #expect(seen.isEmpty)
+}
+
+// A row without an id is tracked by title until its thread is opened. The two are one thread, not two.
+
+@Test func aTitleRowWhoseIdIsLearnedMovesToThatId() {
+    let tracker = ClaudeUITracker()
+    let rows = [titled("Usage spike", .running)]
+    _ = tracker.update(state(rows), focusedSession: nil, now: t(0))
+    #expect(signals(tracker.update(state(rows), focusedSession: nil, now: t(3))) == ["title:Usage spike:working"])
+    _ = tracker.update(open("Usage spike", rows), focusedSession: "session_U", now: t(4))
+    let out = tracker.update(open("Usage spike", rows), focusedSession: "session_U", now: t(5))
+    #expect(tracker.takeRetired() == ["title:Usage spike"])
+    #expect(signals(out) == ["session_U:working"])
+    #expect(out.first?.event.at == t(0))
+}
+
+// MARK: The open cloud thread without a sidebar row (sidebar hidden, or its layout changed again)
+
+/// A tracker that knows the open thread "Rework plan" as session_R, and has just seen it idle at t(1).
+private func trackerOnOpenThread() -> ClaudeUITracker {
+    let tracker = ClaudeUITracker()
+    _ = tracker.update(open("Rework plan", []), focusedSession: "session_R", now: t(0))
+    _ = tracker.update(open("Rework plan", []), focusedSession: "session_R", now: t(1))
+    return tracker
+}
+private func rework(stop: Bool, step: Bool = false, _ threads: [ClaudeUIState.Thread] = []) -> ClaudeUIState {
+    var s = open("Rework plan", threads)
+    s.openStopVisible = stop
+    s.openStepRunning = step
+    return s
+}
+
+@Test func withoutARowTheStopButtonGoingEndsTheTurn() {
+    let tracker = trackerOnOpenThread()
+    var queue = ConversationQueue()
+    let id = ConversationID(agent: .claude, id: "session_R")
+    func see(_ s: ClaudeUIState, _ at: Double) {
+        for item in tracker.update(s, focusedSession: "session_R", now: t(at)) { queue.apply(item.event) }
+    }
+    see(rework(stop: true), 10)
+    see(rework(stop: true), 20)
+    #expect(queue.conversations[id]?.state == .working)
+    see(rework(stop: false), 21)
+    see(rework(stop: false), 23)
+    #expect(queue.conversations[id]?.state == .working)   // could be a blip
+    see(rework(stop: false), 24)
+    #expect(queue.conversations[id]?.state == .done)
+    #expect(queue.conversations[id]?.since == t(21))
+    // The next turn counts too.
+    see(rework(stop: true), 40)
+    see(rework(stop: true), 43)
+    #expect(queue.conversations[id]?.state == .working)
+    #expect(queue.conversations[id]?.since == t(40))
+}
+
+@Test func aStopButtonBlipDoesNotEndTheTurn() {
+    let tracker = trackerOnOpenThread()
+    var seen: [String] = []
+    for (at, stop) in [(10, true), (14, true), (15, false), (16, true), (17, false), (19, false)] {
+        seen += signals(tracker.update(rework(stop: stop), focusedSession: "session_R", now: t(Double(at))))
+    }
+    #expect(!seen.contains("session_R:done"))
+}
+
+@Test func aRunningStepAfterTheStopButtonGoesKeepsTheTurnOpen() {
+    let tracker = trackerOnOpenThread()
+    _ = tracker.update(rework(stop: true), focusedSession: "session_R", now: t(10))
+    #expect(!signals(tracker.update(rework(stop: false, step: true), focusedSession: "session_R", now: t(20))).contains("session_R:done"))
+    #expect(!signals(tracker.update(rework(stop: false, step: true), focusedSession: "session_R", now: t(30))).contains("session_R:done"))
+}
+
+@Test func lookingAtAnotherThreadDoesNotEndTheTurn() {
+    let tracker = trackerOnOpenThread()
+    _ = tracker.update(rework(stop: true), focusedSession: "session_R", now: t(10))
+    _ = tracker.update(rework(stop: false), focusedSession: "session_R", now: t(11))
+    var seen: [String] = []
+    seen += signals(tracker.update(open("Other", []), focusedSession: "session_O", now: t(12)))
+    seen += signals(tracker.update(open("Other", []), focusedSession: "session_O", now: t(20)))
+    seen += signals(tracker.update(rework(stop: false), focusedSession: "session_R", now: t(21)))   // just back: wait again
+    #expect(!seen.contains("session_R:done"))
+    #expect(signals(tracker.update(rework(stop: false), focusedSession: "session_R", now: t(24))) == ["session_R:done"])
+}
+
+@Test func theSidebarRowDecidesWhileItSaysRunning() {
+    let tracker = trackerOnOpenThread()
+    let running = [thread("session_R", .running)]
+    var seen: [String] = []
+    for (at, stop) in [(10, true), (13, true), (20, false), (30, false)] {
+        seen += signals(tracker.update(rework(stop: stop, running), focusedSession: "session_R", now: t(Double(at))))
+    }
+    #expect(seen.filter { $0 == "session_R:working" }.count == 1)
+    #expect(!seen.contains("session_R:done"))
+}
+
+@Test func aTurnTheRowEndsIsNotEndedTwice() {
+    let tracker = trackerOnOpenThread()
+    let row = { (s: ClaudeUIState.Status) in [thread("session_R", s)] }
+    _ = tracker.update(rework(stop: true, row(.running)), focusedSession: "session_R", now: t(10))
+    _ = tracker.update(rework(stop: true, row(.running)), focusedSession: "session_R", now: t(13))
+    var seen = signals(tracker.update(rework(stop: true, row(.idle)), focusedSession: "session_R", now: t(20)))   // button lags
+    for at in 21...30 { seen += signals(tracker.update(rework(stop: false, row(.idle)), focusedSession: "session_R", now: t(Double(at)))) }
+    #expect(seen == ["session_R:done"])
+}
+
+@Test func hidingTheSidebarMidTurnKeepsItOneTurn() {
+    let tracker = trackerOnOpenThread()
+    let running = [thread("session_R", .running)]
+    var seen: [String] = []
+    seen += signals(tracker.update(rework(stop: true, running), focusedSession: "session_R", now: t(10)))
+    seen += signals(tracker.update(rework(stop: true, running), focusedSession: "session_R", now: t(13)))
+    seen += signals(tracker.update(rework(stop: true), focusedSession: "session_R", now: t(20)))            // hidden
+    seen += signals(tracker.update(rework(stop: false), focusedSession: "session_R", now: t(30)))
+    seen += signals(tracker.update(rework(stop: false), focusedSession: "session_R", now: t(33)))
+    seen += signals(tracker.update(rework(stop: false, [thread("session_R", .idle)]), focusedSession: "session_R", now: t(40)))
+    #expect(seen.filter { $0.hasSuffix(":working") || $0.hasSuffix(":done") } == ["session_R:working", "session_R:done"])
+}
+
+@Test func aTurnTooShortForTheRowToConfirmStillEnds() {
+    let tracker = trackerOnOpenThread()
+    var seen: [String] = []
+    seen += signals(tracker.update(rework(stop: true, [thread("session_R", .running)]), focusedSession: "session_R", now: t(10)))
+    for at in 12...16 { seen += signals(tracker.update(rework(stop: false, [thread("session_R", .idle)]), focusedSession: "session_R", now: t(Double(at)))) }
+    #expect(seen == ["session_R:toolUse", "session_R:done"])
 }
