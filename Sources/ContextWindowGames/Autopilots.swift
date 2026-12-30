@@ -445,8 +445,8 @@ public enum ScribbleHopAutopilot {
                 let bx = b.path.center(after: time)
                 if ScribbleHop.distance(x, bx) < (ScribbleHop.bugW + ScribbleHop.playerW) / 2 + 2,
                    y < b.y + ScribbleHop.bugH, y + ScribbleHop.playerH > b.y {
-                    // Just come down onto its back: a bounce.
-                    return vy < 0 && y - vy * dt >= b.y + ScribbleHop.bugH / 2
+                    // Just come down onto its back, not its side: a bounce.
+                    return vy < 0 && y - vy * dt >= b.y + ScribbleHop.bugH - 1
                 }
             }
             if g.holes.contains(where: { ScribbleHop.touches(hole: $0, x: x, y: y) }) { return false }
@@ -508,7 +508,7 @@ public enum ScribbleHopAutopilot {
                 spots.append((p.center(after: t) + s, (ScribbleHop.springW + ScribbleHop.playerW) / 2 - 2, p.y + 10_000))
             }
             // With a bug about, either end of the platform may be out of its way.
-            let bugNear = g.bugs.contains { $0.squashed == nil && $0.y > p.y - ScribbleHop.bugH && $0.y < p.y + ScribbleHop.bounceHeight + ScribbleHop.playerH }
+            let bugNear = g.bugs.contains { $0.squashed == nil && abs(ScribbleHop.shortest($0.x - p.x)) < 70 && $0.y > p.y - ScribbleHop.bugH && $0.y < p.y + ScribbleHop.bounceHeight + ScribbleHop.playerH }
             if bugNear {
                 for end in [-1.0, 1] { spots.append((p.center(after: t) + end * (p.w / 2 + 2), 5, p.y)) }
             }
@@ -530,7 +530,7 @@ public enum ScribbleHopAutopilot {
                 // bounce on beats that, best of all where it gets to shoot, and a platform with the bug on it is no use
                 // yet. Into a bug or a hole on the way there is the last resort.
                 let stay = bugNear ? stay(g, at: spot.x, top: p.y, from: t) : nil
-                let value = spot.value + (rising && above && stay != .hit ? 100_000 : 0)
+                let value = spot.value + (rising && above && stay != .hit ? (stay == nil ? 300_000 : 100_000) : 0)
                     + (stay == .shot ? 250_000 : stay == .safe ? 200_000 : 0) - (clear ? 0 : 1_000_000)
                 if need <= caution * reach(g, direction: delta >= 0 ? 1 : -1, in: t), value > best?.value ?? -.infinity {
                     best = (value, spot.x)

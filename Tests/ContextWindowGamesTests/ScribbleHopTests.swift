@@ -40,6 +40,14 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     return g.platforms.sorted { $0.y < $1.y }
 }
 
+/// Every hop up a seed makes up to `height`, on every path, but for the ones from the floor.
+private func hops(seed: UInt64, upTo height: Double) -> [ScribbleHop.Hop] {
+    var g = ScribbleHop(seed: seed)
+    g.cameraY = height
+    g.fill()
+    return g.hops.filter { $0.from.w < GameWorld.width }
+}
+
 @Test func scribbleHopFrozenUntilFirstPress() {
     var g = ScribbleHop(seed: 1)
     g.arrow(.right)
@@ -288,13 +296,13 @@ private func platforms(seed: UInt64, upTo height: Double) -> [ScribbleHop.Platfo
     #expect(Double(high.breaking) / Double(high.solid) > 2 * Double(low.breaking) / Double(low.solid))
 }
 
-/// The rule the platforms are made by: each bounceable one is low enough above the last to land on, and close
-/// enough sideways to get to in the air, whatever the player was doing when it bounced.
+/// The rule the platforms are made by: each bounceable one is low enough above the one before it on its path to land
+/// on, and close enough sideways to get to in the air, whatever the player was doing when it bounced.
 @Test(arguments: 1...40 as ClosedRange<UInt64>)
 func scribbleHopNextBounceablePlatformIsAlwaysReachable(seed: UInt64) {
-    let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
-    #expect(solids.count > 100)
-    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
+    let hops = hops(seed: seed, upTo: 2 * ScribbleHop.rampHeight)
+    #expect(hops.count > 100)
+    for (a, b) in hops.map({ ($0.from, $0.to) }) {
         let rise = b.y - a.y
         #expect(rise > 0 && rise <= ScribbleHop.endGap.upperBound)
         let apart = ScribbleHop.farthest(a.span, b.span) + (a.w - b.w) / 2
@@ -329,8 +337,7 @@ func scribbleHopSpringAlwaysLeavesAPlatformToComeDownOn(seed: UInt64) {
 /// then holds toward the next one, placed where its moving ends are farthest apart, and lands on it.
 @Test(arguments: 1...10 as ClosedRange<UInt64>)
 func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
-    let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking }
-    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width {
+    for (a, b) in hops(seed: seed, upTo: 2 * ScribbleHop.rampHeight).map({ ($0.from, $0.to) }) {
         var far = (a: a.x, b: b.x, d: -1.0)
         for ax in [a.span.lowerBound, a.span.upperBound] {
             for bx in [b.span.lowerBound, b.span.upperBound] where ScribbleHop.distance(ax, bx) > far.d {
@@ -394,6 +401,11 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
     }
 }
 
+/// The hop up to the platform a bug patrols over.
+private func hop(to bug: ScribbleHop.Bug, in g: ScribbleHop) -> ScribbleHop.Hop? {
+    g.hops.first { abs($0.to.y + ScribbleHop.bugLift - bug.y) < 0.01 && (bug.path.minX...bug.path.maxX).contains($0.to.x) }
+}
+
 // MARK: Played by a person
 
 /// The difficulty, as `ScribbleHopHumanPlayer` stand-ins for people play it on 30 seeds: a novice's runs mostly last
@@ -432,7 +444,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
     #expect(median(leaning.map { Double($0.score) }) < noviceScore / 3)
 }
 
-/// The view stays sparse: a few platforms to pick from, not a ladder. Counted once a second on the autopilot's climb.
+/// The view stays sparse, with two paths in it: a few platforms on each to pick from, not a ladder. Counted once a second on the autopilot's climb.
 @Test func scribbleHopShowsAFewPlatformsAtATime() {
     var counts: [Int] = []
     for seed in UInt64(1)...10 {
@@ -447,7 +459,7 @@ func scribbleHopNextBounceablePlatformCanBeLandedOn(seed: UInt64) {
             }
         }
     }
-    #expect(counts.sorted()[counts.count / 2] <= 9)
+    #expect(counts.sorted()[counts.count / 2] <= 14)
 }
 
 // MARK: What makes it hard
@@ -549,13 +561,12 @@ func scribbleHopBugsComeOverThePlatformBefore(seed: UInt64) {
     var g = ScribbleHop(seed: seed)
     g.cameraY = 2 * ScribbleHop.rampHeight
     g.fill()
-    let solids = g.platforms.filter { $0.kind != .breaking }.sorted { $0.y < $1.y }
     for b in g.bugs {
-        guard let own = solids.firstIndex(where: { abs($0.y + ScribbleHop.bugLift - b.y) < 0.01 }), own > 0 else {
+        guard let before = hop(to: b, in: g)?.from else {
             Issue.record("no platform under \(b)")
             continue
         }
-        let before = solids[own - 1], nearest = min(max(before.x, b.path.minX), b.path.maxX)
+        let nearest = min(max(before.x, b.path.minX), b.path.maxX)
         #expect(ScribbleHop.distance(before.x, nearest) <= ScribbleHop.bugKeepsOff + 0.01)
         #expect(b.path.maxX - b.path.minX < 140)
         let clear = (ScribbleHop.bugW + ScribbleHop.playerW) / 2 - ScribbleHop.graze
@@ -640,12 +651,12 @@ func scribbleHopHazardsLeaveRoomToBounce(seed: UInt64) {
     g.fill()
     #expect(g.bugs.count + g.holes.count > 5)
     func before(_ b: ScribbleHop.Bug) -> ScribbleHop.Platform? {
-        g.platforms.filter { $0.kind != .breaking && $0.y < b.y - ScribbleHop.bugLift - 0.01 }.max { $0.y < $1.y }
+        hop(to: b, in: g)?.from
     }
     for p in g.platforms where p.kind == .plain && p.w < GameWorld.width {
         for up in stride(from: 0.0, through: ScribbleHop.bounceHeight, by: 4) {
             #expect(!g.holes.contains { ScribbleHop.touches(hole: $0, x: p.x, y: p.y + up) }, "hole over \(p)")
-            for b in g.bugs where abs(b.y - p.y - ScribbleHop.bugLift) > 0.01 && before(b)?.y != p.y {
+            for b in g.bugs where hop(to: b, in: g)?.to != p && before(b)?.y != p.y {
                 let nearest = min(max(p.x, b.path.minX), b.path.maxX)
                 #expect(!ScribbleHop.touches(bugX: nearest, bugY: b.y, x: p.x, y: p.y + up), "bug \(b) over \(p)")
             }
@@ -659,8 +670,7 @@ func scribbleHopHolesAreOffTheWay(seed: UInt64) {
     var g = ScribbleHop(seed: seed)
     g.cameraY = 2 * ScribbleHop.rampHeight
     g.fill()
-    let solids = g.platforms.filter { $0.kind != .breaking }.sorted { $0.y < $1.y }
-    for (a, b) in zip(solids, solids.dropFirst()) where a.w < GameWorld.width && a.kind == .plain && b.kind == .plain {
+    for (a, b) in g.hops.map({ ($0.from, $0.to) }) where a.w < GameWorld.width && a.kind == .plain && b.kind == .plain {
         let way = ScribbleHop.shortest(b.x - a.x)
         for h in g.holes where h.y > a.y - ScribbleHop.holeRadius && h.y < a.y + ScribbleHop.bounceHeight + ScribbleHop.playerH {
             for part in stride(from: 0.0, through: 1, by: 0.1) {
@@ -669,4 +679,63 @@ func scribbleHopHolesAreOffTheWay(seed: UInt64) {
             }
         }
     }
+}
+
+// MARK: Forks
+
+/// Most of the climb has two ways up: a path to the left and one to the right, a few platforms long, that come back
+/// together. Neither is a dead end.
+@Test(arguments: 1...20 as ClosedRange<UInt64>)
+func scribbleHopForksLeftAndRight(seed: UInt64) {
+    let height = 2 * ScribbleHop.rampHeight
+    let hops = hops(seed: seed, upTo: height)
+    let ways = Dictionary(grouping: hops, by: \.from.y), into = Dictionary(grouping: hops, by: \.to.y)
+    let forks = ways.filter { $0.value.count == 2 }.keys.sorted(), joins = into.filter { $0.value.count == 2 }.keys.sorted()
+    #expect(forks.count >= 10)
+    #expect(ways.values.allSatisfy { $0.count <= 2 })
+    var forked = 0.0
+    for (fork, join) in zip(forks, joins) {
+        #expect(join > fork)
+        forked += join - fork
+        let sides = ways[fork]!.map { ScribbleHop.shortest($0.to.x - $0.from.x) }
+        #expect(sides[0] * sides[1] < 0, "seed \(seed): both ways on one side at \(fork)")
+        #expect(ScribbleHop.distance(ways[fork]![0].to.x, ways[fork]![1].to.x) > ScribbleHop.startWidth + 10)
+    }
+    #expect(forked > height * 0.6)
+    // Every platform leads on, but for the ones at the very top, whose next ones aren't made yet.
+    for hop in hops where hop.to.y < height { #expect(ways[hop.to.y] != nil, "dead end at \(hop.to)") }
+}
+
+/// Two platforms at about the same height are two choices, not one: they never overlap, wherever they slide.
+@Test(arguments: 1...20 as ClosedRange<UInt64>)
+func scribbleHopPathsDontOverlap(seed: UInt64) {
+    let solids = platforms(seed: seed, upTo: 2 * ScribbleHop.rampHeight).filter { $0.kind != .breaking && $0.w < GameWorld.width }
+    for (i, a) in solids.enumerated() {
+        for b in solids[(i + 1)...].prefix(while: { $0.y - a.y < ScribbleHop.clearance.vertical }) {
+            let centers = (a.span.lowerBound + a.span.upperBound - b.span.lowerBound - b.span.upperBound) / 2
+            let slides = (a.span.upperBound - a.span.lowerBound + b.span.upperBound - b.span.lowerBound) / 2
+            #expect(abs(ScribbleHop.shortest(centers)) - slides >= (a.w + b.w) / 2, "seed \(seed): \(a) and \(b)")
+        }
+    }
+}
+
+/// Some holes sit in the middle of a fork, with a path around them on either side; and the two sides are often of
+/// different kinds, one with a trick and one without.
+@Test func scribbleHopForksGoAroundHolesAndDiffer() {
+    var around = 0, differing = 0
+    for seed in UInt64(1)...20 {
+        var g = ScribbleHop(seed: seed)
+        g.cameraY = 2 * ScribbleHop.rampHeight
+        g.fill()
+        let solids = g.platforms.filter { $0.kind != .breaking && $0.w < GameWorld.width }
+        for h in g.holes {
+            let sides = solids.filter { abs($0.y - h.y) < 40 }.map { ScribbleHop.shortest($0.x - h.x) }
+            if sides.contains(where: { $0 > 0 && $0 < 110 }), sides.contains(where: { $0 < 0 && $0 > -110 }) { around += 1 }
+        }
+        for ways in Dictionary(grouping: g.hops, by: \.from.y).values where ways.count == 2 {
+            if (ways[0].to.wear == .lasting) != (ways[1].to.wear == .lasting) { differing += 1 }
+        }
+    }
+    #expect(around >= 60)
+    #expect(differing >= 40)
 }

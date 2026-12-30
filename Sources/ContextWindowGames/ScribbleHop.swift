@@ -6,12 +6,14 @@ import Foundation
 /// and never moves down; falling below it ends the run. The score is the height climbed.
 ///
 /// What makes it hard is losing the safe spot: the view also creeps up by itself, some platforms last one bounce or
-/// burn away, bugs patrol over others, and holes wait just past them. They come in stretches of one trick at a time,
-/// with a few ordinary platforms between, then mixed.
+/// burn away, bugs patrol over others, and holes wait just past them.
+///
+/// Most of the way up is forked: two paths, each with one trick or none (or, higher up, a mix), side by side for a few
+/// platforms, then back together. A hole may sit between them.
 ///
 /// The world is a column with height `y` growing up from the start; the view shows `viewHeight` of it from
-/// `cameraY` up. Every bounceable (non-breaking) platform is made in a chain where each one can be reached from
-/// the one before it, sideways included, wherever on it the player bounces and however fast it's going.
+/// `cameraY` up. Every bounceable (non-breaking) platform is made as the next one on a path, where each one can be
+/// reached from the one before it, sideways included, wherever on it the player bounces and however fast it's going.
 public struct ScribbleHop: MiniGame {
     public static let title = "Scribble Hop"
     public var keyHints: [KeyHint] { [KeyHint("←→", "steer"), KeyHint("space", "shoot")] }
@@ -52,6 +54,24 @@ public struct ScribbleHop: MiniGame {
     /// A hole in the page, around this center. Falling in ends the run.
     struct Hole: Equatable {
         var x, y: Double
+    }
+
+    /// One hop of a path up: a platform and the next one on it, as they were made.
+    struct Hop: Equatable {
+        var from, to: Platform
+    }
+
+    /// Where a path up has got to: its last platform, what's coming on it and how many platforms more, and the springs
+    /// whose throws its next platforms are made to catch (where each is sideways, and the height its throw starts from).
+    private struct Path {
+        var last: Platform
+        var stretch = Stretch.calm
+        var left = 4
+        var springs: [(x: Double, top: Double)] = []
+        /// Which side of the fork it sets off to (±1), until it has.
+        var side: Double?
+        /// Whether a spring is to end it: the reward for the harder path.
+        var prize = false
     }
 
     struct Platform: Equatable {
@@ -148,11 +168,18 @@ public struct ScribbleHop: MiniGame {
     /// Past `creepFrom`, the view climbs by itself at `startCreep` px/s, up to `endCreep` at `rampHeight`.
     static let creepFrom = 250.0, startCreep = 4.0, endCreep = 14.0
     /// Moving platforms come from this height, springs from `springFrom`.
-    static let movingFrom = 180.0, springFrom = 600.0, springChance = 0.13
+    static let movingFrom = 180.0, springFrom = 600.0, springChance = 0.03
     /// At the start the next platform is at most this share of the way sideways it could be, widening to all of
-    /// it at `rampHeight`; and the chance of another plain platform in between, falling to none there (none at all:
-    /// the view stays sparse, a few platforms to pick from).
-    static let startSpread = 0.9, extraChance = 0.0
+    /// it at `rampHeight`.
+    static let startSpread = 0.8
+    /// The chance that the way up forks where a stretch ends, and how many platforms each path has before they head
+    /// back together. Side by side, their platforms are `lanes` apart, center to center: far enough to be a choice,
+    /// with room for a hole between.
+    static let forkChance = 0.9, forkLength = 4...7, lanes = 76.0...150.0
+    /// Where the way up may fork, sideways: with room on both sides.
+    static let forkRoom = 70.0...(GameWorld.width - 70)
+    /// The chance that the harder path ends in a spring.
+    static let prizeChance = 0.4
     /// The next platform is at least this many platform widths to one side, center to center, wherever that fits.
     static let sidestep = 1.0
     /// A platform in between keeps this far from the others, unless it's at least `vertical` above or below them.
@@ -182,17 +209,18 @@ public struct ScribbleHop: MiniGame {
     private(set) var shots: [Shot] = []
     /// Seconds until it can shoot again, and seconds since the run ended.
     private var reload = 0.0, overFor = 0.0
-    /// The stretch being made, how many of its platforms are still to come, and how many tricks have been met.
-    private var stretch = Stretch.calm, stretchLeft = 4, met = 0
+    /// The paths being made: one, or two where the way up forks. And how many tricks have been met.
+    private var paths: [Path]
+    private var met = 0
+    /// Whether this fork has its hole in the middle yet.
+    private var forkHasHole = false
+    /// The hops of every path, down to the bottom of the view.
+    private(set) var hops: [Hop] = []
     private(set) var heldLeft = false, heldRight = false
     /// Which way the player faces: the way it last steered.
     private var facing = 1.0
     /// Seconds left of the squash drawn after a bounce.
     private var squash = 0.0
-    /// The most recent bounceable platform made; the next one is made reachable from it.
-    private var lastSolid: Platform
-    /// The most recent spring: where it is sideways, and the height its throw starts from.
-    private var lastSpring: (x: Double, top: Double)?
     private var rng: SplitMix64
     private let seed: UInt64
 
@@ -202,7 +230,7 @@ public struct ScribbleHop: MiniGame {
         // The run starts on a floor as wide as the game, to get the feel of steering on.
         let start = Platform(kind: .plain, x: GameWorld.width / 2, y: Self.startTop, w: GameWorld.width)
         platforms = [start]
-        lastSolid = start
+        paths = [Path(last: start)]
         fill()
     }
 
@@ -289,6 +317,7 @@ public struct ScribbleHop: MiniGame {
         cameraY = max(cameraY, highest - Self.anchor)
         bugs.removeAll { $0.y + Self.bugH < cameraY || ($0.squashed ?? 0) > 0.5 }
         holes.removeAll { $0.y + Self.holeRadius < cameraY }
+        hops.removeAll { $0.to.y < cameraY }
         // Platforms leave once their top is below the view; a broken one's pieces once they've fallen away.
         platforms.removeAll { p in p.broken.map { $0 > 0.8 } ?? (p.y < cameraY) }
         fill()
@@ -368,108 +397,130 @@ public struct ScribbleHop: MiniGame {
 
     // MARK: Platforms
 
-    /// Makes platforms until they reach well above the top of the view.
+    /// Makes platforms until every path reaches well above the top of the view.
     mutating func fill() {
-        while lastSolid.y < cameraY + Self.viewHeight + 80 { addPlatform() }
+        while paths.map(\.last.y).min()! < cameraY + Self.viewHeight + 80 { grow() }
     }
 
-    /// The next bounceable platform, reachable from the last one, and sometimes a breaking one between them.
-    private mutating func addPlatform() {
-        let from = lastSolid
+    private mutating func chance(_ c: Double) -> Bool { Double.random(in: 0..<1, using: &rng) < c }
+
+    /// The next platform: on the only path, or on the lower of two, until they can join again.
+    private mutating func grow() {
+        guard paths.count == 2 else {
+            if paths[0].left <= 0 { nextStretch() }
+            return addPlatform(to: paths.count == 2 && paths[1].last.y < paths[0].last.y ? 1 : 0)
+        }
+        if paths.allSatisfy({ $0.left <= 0 }), join() { return }
+        addPlatform(to: paths[1].last.y < paths[0].last.y ? 1 : 0)
+        addHoleBetween()
+    }
+
+    /// The next bounceable platform of a path, reachable from its last one, and sometimes a breaking one between them.
+    /// With no place for it clear of the other path, it's tried again (`retry`) at another height.
+    private mutating func addPlatform(to index: Int, retry: Int = 0) {
+        let path = paths[index], other = paths.count == 2 ? paths[1 - index] : nil
+        let from = path.last, stretch = path.stretch
         let d = Self.difficulty(at: from.y)
-        let gap = Double.random(in: Self.gapRange(difficulty: d), using: &rng)
+        // The first on each side of a fork is a smaller hop up, which leaves the time to get well off to that side.
+        let gaps = Self.gapRange(difficulty: d)
+        let gap = Double.random(in: gaps.lowerBound...(path.side == nil ? gaps.upperBound : gaps.lowerBound + 4), using: &rng)
         let w = Self.startWidth + (Self.endWidth - Self.startWidth) * d
         var p = Platform(kind: .plain, x: from.x, y: from.y + gap, w: w)
-        nextStretch(at: p.y, difficulty: d)
-        func chance(_ c: Double) -> Bool { Double.random(in: 0..<1, using: &rng) < c }
-        let moving = p.y >= Self.movingFrom && chance(stretch == .sliding ? 0.85 : stretch == .mixed ? 0.35 : 0.05 + 0.15 * d)
-        switch stretch {
-        case .vanishing: if chance(0.85) { p.wear = .once }
-        case .fuses: if !moving, chance(0.85) { p.wear = .fuse }
-        case .mixed: if chance(0.35) { p.wear = .once } else if !moving, chance(0.35) { p.wear = .fuse }
-        case .calm, .sliding, .bugs, .holes: break
+        let prize = path.prize && path.left <= 1 && canThrow(from: p.y)
+        // The first on each side of a fork stays put, so both ways show plainly.
+        let moving = !prize && path.side == nil && retry < 3 && p.y >= Self.movingFrom
+            && chance(stretch == .sliding ? 0.85 : stretch == .mixed ? 0.35 : 0.05 + 0.15 * d)
+        if !prize {
+            switch stretch {
+            case .vanishing: if chance(0.85) { p.wear = .once }
+            case .fuses: if !moving, chance(0.85) { p.wear = .fuse }
+            case .mixed: if chance(0.35) { p.wear = .once } else if !moving, chance(0.35) { p.wear = .fuse }
+            case .calm, .sliding, .bugs, .holes: break
+            }
         }
         // A moving one slides at most as far as can be reached from it at the biggest gap, so that if nothing else
-        // fits, right above the middle of its slide does.
-        let amplitude = moving ? Double.random(in: 16...min(28 + 20 * d, Self.reach(rising: Self.endGap.upperBound) - 1),
-                                               using: &rng) : 0
+        // fits, right above the middle of its slide does. Beside another path, not so far.
+        let most = min(other == nil ? 28 + 20 * d : 18, Self.reach(rising: Self.endGap.upperBound) - 1)
+        let amplitude = moving ? Double.random(in: 14...most, using: &rng) : 0
         // Wherever the player bounces on `from` it lands on the new one, from a platform end to the other's.
         // From the floor anything goes: the player can bounce on it for as long as it takes to get under the next one.
-        // Low down, the next one is also closer sideways than it has to be.
+        // Low down, the next one is also closer sideways than it has to be, but for the first on each side of a fork.
         let limit = from.w >= GameWorld.width ? .infinity
-            : Self.reach(rising: gap) * (Self.startSpread + (1 - Self.startSpread) * d) - (from.w - w) / 2
-        // Up to a gap below the top of a spring's throw, it can also be reached coming down from the throw: at least
-        // one of those is in what the view keeps after it, so there's a platform to come down on.
-        func fromSpring(_ span: ClosedRange<Double>) -> Bool {
-            guard let spring = lastSpring, p.y < spring.top + Self.springHeight - Self.endGap.upperBound else { return true }
-            let t = Self.airTime(height: p.y - spring.top, velocity: Self.springVelocity)
-            return Self.farthest(spring.x...spring.x, span) + (Self.springW + Self.playerW) / 2
-                <= Self.sideways(in: t) - Self.reachMargin
+            : Self.reach(rising: gap) * (path.side != nil ? 1 : Self.startSpread + (1 - Self.startSpread) * d) - (from.w - w) / 2
+        let middle = (from.span.lowerBound + from.span.upperBound) / 2
+        let sideways = min(limit - (from.span.upperBound - from.span.lowerBound) / 2 - amplitude, GameWorld.width / 2)
+        // Of the places that can be reached, one that keeps its lane beside the other path and is off to one side, so the
+        // climb zigzags instead of going straight up; or else the one that comes nearest to that.
+        var best: (x: Double, value: Double, isClear: Bool, isInLane: Bool)?
+        for _ in 0..<60 where sideways > 0 {
+            let c = Self.wrap(middle + Double.random(in: -sideways...sideways, using: &rng))
+            guard c >= w / 2 + amplitude, c <= GameWorld.width - w / 2 - amplitude else { continue }
+            let span = (c - amplitude)...(c + amplitude)
+            guard Self.farthest(from.span, span) <= limit, Self.catches(path.springs, span, at: p.y),
+                  !holes.contains(where: { Self.isOnTheWay($0, from: from, span: span, y: p.y, w: w) }) else { continue }
+            var value = Self.distance(c, from.x) >= Self.sidestep * w ? 1.0 : 0
+            // Not over the edge and in from the other side, where the way on is harder to see; and a path on its own stays
+            // off the edges, with room for a fork on both sides.
+            if abs(c - middle) <= GameWorld.width / 2 { value += 100 }
+            if other == nil, Self.forkRoom.contains(c) { value += 50 }
+            var isClear = true, isInLane = true
+            if let other {
+                isClear = self.isClear(c, p.y, w, slide: amplitude)
+                isInLane = keepsItsLane(path, beside: other, at: c, amplitude: amplitude)
+                value += (isClear ? 200 : 0) + (isInLane ? 200 : min(Self.distance(c, other.last.x), Self.lanes.lowerBound))
+            }
+            if value > best?.value ?? -1 { best = (c, value, isClear, isInLane) }
+            if value >= (other == nil ? 151 : 501) { break }
         }
-        var placed = false
-        for attempt in 0..<60 {
-            let c = Double.random(in: (w / 2 + amplitude)...(GameWorld.width - w / 2 - amplitude), using: &rng)
-            // Off to one side if it can be, so the climb zigzags instead of going straight up.
-            if attempt < 40, Self.distance(c, from.x) < Self.sidestep * w { continue }
-            if crossesHole(from: from, to: c, amplitude: amplitude, y: p.y, w: w) { continue }
-            if Self.farthest(from.span, (c - amplitude)...(c + amplitude)) <= limit, fromSpring((c - amplitude)...(c + amplitude)) {
-                p.x = c
-                if moving {
-                    p.kind = .moving
-                    p.minX = c - amplitude
-                    p.maxX = c + amplitude
-                    p.speed = 30 + 40 * d
-                    p.x = Double.random(in: p.minX...p.maxX, using: &rng)
-                    p.direction = Bool.random(using: &rng) ? 1 : -1
-                }
-                placed = true
-                break
+        if other != nil, best.map({ $0.isClear && ($0.isInLane || path.side == nil) }) != true {
+            if retry < 6 { return addPlatform(to: index, retry: retry + 1) }
+            // No room to set off to this side: no fork here, then, just the other path.
+            if path.side != nil {
+                paths.remove(at: index)
+                return
+            }
+        }
+        if let best {
+            p.x = best.x
+            if moving {
+                p.kind = .moving
+                p.minX = best.x - amplitude
+                p.maxX = best.x + amplitude
+                // Slower on a short slide, so it doesn't jitter: at least 1.4 s each way.
+                p.speed = min(30 + 40 * d, 2 * amplitude / 1.4)
+                p.x = Double.random(in: p.minX...p.maxX, using: &rng)
+                p.direction = Bool.random(using: &rng) ? 1 : -1
             }
         }
         // Rarely nothing fits: right above the middle of the last one's span, or as near toward the spring from
         // there as it takes.
-        if !placed {
-            let middle = (from.span.lowerBound + from.span.upperBound) / 2
+        if best == nil {
             p.x = middle
-            if let spring = lastSpring {
+            for spring in path.springs {
                 let toward = Self.shortest(spring.x - middle)
                 for i in 0...10 {
                     let c = min(max(Self.wrap(middle + toward * Double(i) / 10), w / 2), GameWorld.width - w / 2)
-                    if Self.farthest(from.span, c...c) <= Self.reach(rising: gap) - (from.w - w) / 2, fromSpring(c...c) {
+                    if Self.farthest(from.span, c...c) <= Self.reach(rising: gap) - (from.w - w) / 2,
+                       Self.catches(path.springs, c...c, at: p.y) {
                         p.x = c
                         break
                     }
                 }
             }
         }
-        // One throw at a time: no spring until past the top of the last one's, whose landing the platforms are made for.
-        // Nor under a hole, or where a bug is about.
-        if p.kind == .plain, p.wear == .lasting, p.y >= Self.springFrom, p.y > (lastSpring?.top ?? 0) + Self.springHeight,
-           stretch != .bugs, holes.allSatisfy({ $0.y + Self.holeRadius < p.y }),
-           Double.random(in: 0..<1, using: &rng) < Self.springChance {
+        // Whatever it took, the way there is clear, and so is bouncing on it (it's all still above the view).
+        holes.removeAll { Self.isOnTheWay($0, from: from, span: p.span, y: p.y, w: w) }
+        bugs.removeAll { b in
+            b.y + Self.bugH > p.y && !Self.leavesRoom(on: p, b.path.span, halfWidth: Self.bugW / 2, bottom: b.y)
+        }
+        if p.kind == .plain, p.wear == .lasting, stretch != .bugs || prize, canThrow(from: p.y), prize || chance(Self.springChance) {
             let room = w / 2 - Self.springW / 2 - 3
             p.spring = Double.random(in: -room...room, using: &rng)
-            lastSpring = (p.x + p.spring!, p.y + Self.springH)
+            paths[index].springs.append((p.x + p.spring!, p.y + Self.springH))
+            paths[index].prize = false
         }
-        // Low down, often another plain one in between, somewhere else sideways, so a miss can still land: it too
-        // is reachable from the last one, and the new one from it. Higher up, a breaking one in between instead,
-        // anywhere sideways, more and more often.
-        var extra = false
-        if gap >= 22, Double.random(in: 0..<1, using: &rng) < Self.extraChance * (1 - d) {
-            let ey = from.y + gap * Double.random(in: 0.4...0.6, using: &rng)
-            for _ in 0..<20 {
-                let ex = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
-                let fromLimit = from.w >= GameWorld.width ? .infinity
-                    : Self.reach(rising: ey - from.y) - (from.w - w) / 2
-                if Self.farthest(from.span, ex...ex) <= fromLimit,
-                   Self.farthest(ex...ex, p.span) <= Self.reach(rising: p.y - ey), isClear(ex, ey, w, besides: p) {
-                    platforms.append(Platform(kind: .plain, x: ex, y: ey, w: w))
-                    extra = true
-                    break
-                }
-            }
-        }
-        if !extra, gap >= 18, Double.random(in: 0..<1, using: &rng) < 0.12 + 0.38 * d {
+        // Often a breaking one in between, anywhere sideways, more and more often. Two paths have enough on show.
+        if gap >= 18, chance((0.12 + 0.38 * d) * (other == nil ? 1 : 0.5)) {
             let by = from.y + gap * Double.random(in: 0.4...0.6, using: &rng)
             for _ in 0..<10 {
                 let bx = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
@@ -480,40 +531,150 @@ public struct ScribbleHop: MiniGame {
                 }
             }
         }
-        addHazard(over: p, from: from, difficulty: d)
+        hops.append(Hop(from: from, to: p))
+        addHazard(over: p, from: from, in: stretch, difficulty: d)
         platforms.append(p)
-        lastSolid = p
+        paths[index].last = p
+        paths[index].left -= 1
+        paths[index].side = nil
+        paths[index].springs.removeAll { p.y >= $0.top + Self.springHeight }
     }
 
-    /// Counts a platform at `y` into its stretch, starting the next one when the last is done: a trick (one not met
-    /// yet, as soon as it's high enough for it), then a few calm platforms, and so on.
-    private mutating func nextStretch(at y: Double, difficulty d: Double) {
-        if stretchLeft > 0 {
-            stretchLeft -= 1
-            return
+    /// Whether a platform centered at `c` keeps a path beside the other one: `lanes` apart, starting off to its own side,
+    /// and once it has had its platforms, nearer and nearer, until they can join.
+    private func keepsItsLane(_ path: Path, beside other: Path, at c: Double, amplitude: Double) -> Bool {
+        if let side = path.side {
+            let off = Self.shortest(c - path.last.x) * side
+            // The first to set off leaves the other half of the way to it.
+            guard off >= Self.lanes.lowerBound / 2 else { return false }
+            if other.side != nil { return true }
         }
-        if stretch != .calm {
-            stretch = .calm
-            stretchLeft = d < 0.5 ? 2 : 1
-        } else if met < Self.tricks.count, y >= Self.tricks[met].from {
-            stretch = Self.tricks[met].stretch
+        let apart = Self.distance(c, other.last.x)
+        guard path.left > 0 || path.side != nil else {
+            return apart >= 40 && apart <= max(80, Self.distance(path.last.x, other.last.x) - 12)
+        }
+        // Slid toward each other, they still don't touch.
+        return Self.lanes.contains(apart) && apart - amplitude - (other.last.maxX - other.last.minX) / 2 >= Self.startWidth + 12
+    }
+
+    /// Joins the two paths in one platform that can be reached from the last of either, if there's a place for one.
+    private mutating func join() -> Bool {
+        let (low, high) = paths[0].last.y < paths[1].last.y ? (paths[0].last, paths[1].last) : (paths[1].last, paths[0].last)
+        let d = Self.difficulty(at: low.y), gaps = Self.gapRange(difficulty: d)
+        let least = max(gaps.lowerBound, high.y - low.y + 16)
+        guard least <= gaps.upperBound else { return false }
+        let w = Self.startWidth + (Self.endWidth - Self.startWidth) * d
+        for _ in 0..<60 {
+            let y = low.y + Double.random(in: least...gaps.upperBound, using: &rng)
+            let c = Double.random(in: (w / 2)...(GameWorld.width - w / 2), using: &rng)
+            guard paths.allSatisfy({ path in
+                Self.farthest(path.last.span, c...c) <= Self.reach(rising: y - path.last.y) - (path.last.w - w) / 2
+                    && Self.catches(path.springs, c...c, at: y)
+                    && !holes.contains { Self.isOnTheWay($0, from: path.last, span: c...c, y: y, w: w) }
+            }), isClear(c, y, w) else { continue }
+            let p = Platform(kind: .plain, x: c, y: y, w: w)
+            guard bugs.allSatisfy({
+                $0.y + Self.bugH <= y || Self.leavesRoom(on: p, $0.path.span, halfWidth: Self.bugW / 2, bottom: $0.y)
+            }) else { continue }
+            hops += paths.map { Hop(from: $0.last, to: p) }
+            platforms.append(p)
+            paths = [Path(last: p, left: 0, springs: paths.flatMap(\.springs).filter { y < $0.top + Self.springHeight })]
+            return true
+        }
+        return false
+    }
+
+    /// What comes next on the only path, its stretch being done: mostly a fork, now and then a trick with no way around it
+    /// and then a calm platform or two. A trick not met yet comes first, as soon as it's high enough for it, by itself: on
+    /// both sides of a fork.
+    private mutating func nextStretch() {
+        let last = paths[0].last, d = Self.difficulty(at: last.y)
+        let y = last.y + Self.gapRange(difficulty: d).lowerBound
+        // It forks from a platform that stays put and lasts, to look around from.
+        let canFork = last.kind == .plain && last.wear == .lasting && last.spring == nil && last.w < Double(GameWorld.width)
+            && Self.forkRoom.contains(last.x)
+        if met < Self.tricks.count, y >= Self.tricks[met].from, canFork {
             met += 1
-            stretchLeft = 4
-        } else if met > 0 {
-            // Mixed more and more often.
-            let mixed = met == Self.tricks.count && Double.random(in: 0..<1, using: &rng) < 0.25 + 0.5 * d
-            // Bugs and holes twice as often as the rest.
-            let known = Self.tricks.prefix(min(met, Self.tricks.count - 1)).map(\.stretch)
-            let pool = known + known.filter { $0 == .bugs || $0 == .holes }
-            stretch = mixed ? .mixed : pool[Int.random(in: 0..<pool.count, using: &rng)]
-            stretchLeft = Int.random(in: 3...(5 + Int(3 * d)), using: &rng)
+            fork(Self.tricks[met - 1].stretch, Self.tricks[met - 1].stretch)
+        } else if canFork, chance(Self.forkChance) {
+            // A harder path and an easier one, which has a trick too more and more often.
+            let hard = met > 0 ? trick(difficulty: d) : .calm
+            fork(hard, met > 0 && chance(0.1 + 0.5 * d) ? trick(difficulty: d) : .calm)
+        } else if canFork, met > 0 {
+            paths[0].stretch = trick(difficulty: d)
+            paths[0].left = Int.random(in: 3...5, using: &rng)
+        } else {
+            paths[0].stretch = .calm
+            paths[0].left = 1
         }
+    }
+
+    /// One of the tricks met so far: mixed more and more often, and bugs and holes twice as often as the rest.
+    private mutating func trick(difficulty d: Double) -> Stretch {
+        if met == Self.tricks.count, chance(0.25 + 0.5 * d) { return .mixed }
+        let known = Self.tricks.prefix(min(met, Self.tricks.count - 1)).map(\.stretch)
+        let pool = known + known.filter { $0 == .bugs || $0 == .holes }
+        return pool[Int.random(in: 0..<pool.count, using: &rng)]
+    }
+
+    /// Splits the way up in two from its last platform, with what each path has on it. The first, the harder one, may end in
+    /// a spring. Which is on which side is up to chance.
+    private mutating func fork(_ hard: Stretch, _ easy: Stretch) {
+        let side = Bool.random(using: &rng) ? 1.0 : -1
+        paths = [(hard, side), (easy, -side)].map { stretch, side in
+            var path = paths[0]
+            path.stretch = stretch
+            path.left = Int.random(in: Self.forkLength, using: &rng)
+            path.side = side
+            return path
+        }
+        paths[0].prize = hard != .calm && chance(Self.prizeChance)
+        forkHasHole = false
+    }
+
+    /// A hole in the middle of a fork, once there are holes and there's room for one: a way around it on either side.
+    private mutating func addHoleBetween() {
+        guard !forkHasHole, paths.count == 2, paths.allSatisfy({ $0.side == nil }) else { return }
+        let a = paths[0].last, b = paths[1].last
+        let across = Self.shortest(b.x - a.x), y = min(a.y, b.y)
+        guard y >= Self.tricks.first(where: { $0.stretch == .holes })!.from, isPastThrows(y) else { return }
+        for _ in 0..<24 {
+            let hole = Hole(x: Self.wrap(a.x + across * Double.random(in: 0.35...0.65, using: &rng)), y: y + Double.random(in: -50...20, using: &rng))
+            if fits(hole) {
+                holes.append(hole)
+                forkHasHole = true
+                return
+            }
+        }
+    }
+
+    /// Whether a platform centered anywhere in `span` with its top at `y` can be landed on coming down from each spring's
+    /// throw. Checked up to a gap below the top of the throw: at least one of those is in what the view keeps after it,
+    /// so there's a platform to come down on.
+    private static func catches(_ springs: [(x: Double, top: Double)], _ span: ClosedRange<Double>, at y: Double) -> Bool {
+        springs.allSatisfy { spring in
+            guard y < spring.top + springHeight - endGap.upperBound else { return true }
+            let t = airTime(height: y - spring.top, velocity: springVelocity)
+            return farthest(spring.x...spring.x, span) + (springW + playerW) / 2 <= sideways(in: t) - reachMargin
+        }
+    }
+
+    /// Whether a platform at `y` may have a spring. One throw at a time: not until past the top of the last ones', whose
+    /// landings the platforms are made for. Nor with a bug or a hole up there.
+    private func canThrow(from y: Double) -> Bool {
+        y >= Self.springFrom && paths.allSatisfy { $0.springs.allSatisfy { y > $0.top + Self.springHeight } }
+            && holes.allSatisfy { $0.y + Self.holeRadius < y } && bugs.allSatisfy { $0.y + Self.bugH < y }
+    }
+
+    /// Whether `y` is past every spring's throw and the bounce after it: no bugs or holes in those.
+    private func isPastThrows(_ y: Double) -> Bool {
+        platforms.allSatisfy { $0.spring == nil || y > $0.y + Self.springH + Self.springHeight + Self.bounceHeight }
     }
 
     /// Sometimes a bug over `p`, or a hole just past it, in the stretches that have them. A bug goes back and forth
     /// between the platform before, `from`, and `p`; both last, so there's somewhere to shoot it from, or to wait for it
     /// to move off. A hole is on the far side of `p`, out of the way in.
-    private mutating func addHazard(over p: Platform, from: Platform, difficulty d: Double) {
+    private mutating func addHazard(over p: Platform, from: Platform, in stretch: Stretch, difficulty d: Double) {
         let bug: Bool
         switch stretch {
         case .bugs: bug = true
@@ -521,12 +682,13 @@ public struct ScribbleHop: MiniGame {
         case .mixed: bug = Bool.random(using: &rng)
         case .calm, .sliding, .vanishing, .fuses: return
         }
-        guard Double.random(in: 0..<1, using: &rng) < (stretch == .mixed ? 0.65 : 0.9), p.kind == .plain, p.spring == nil,
-              from.w < Double(GameWorld.width), p.y > (lastSpring?.top ?? 0) + Self.springHeight + Self.bounceHeight else { return }
+        guard chance(stretch == .mixed ? 0.65 : 0.9), p.kind == .plain, p.spring == nil,
+              from.w < Double(GameWorld.width), isPastThrows(p.y) else { return }
         let across = Self.shortest(p.x - from.x), side = across >= 0 ? 1.0 : -1.0
         if bug {
             guard p.wear == .lasting, from.wear == .lasting, from.kind == .plain, abs(across) >= 24,
-                  bugs.last.map({ p.y - $0.y > 70 }) ?? true else { return }
+                  bugs.allSatisfy({ abs(p.y + Self.bugLift - $0.y) > 70 || Self.distance(p.x, ($0.path.minX + $0.path.maxX) / 2) > 90 })
+            else { return }
             // From over the near half of `from` to past `p`, as far as there's room for: across the way up, so it takes
             // a shot, or good timing. Bouncing on the other half of `from` is out of its way.
             let near = p.x - across + side * Self.bugKeepsOff
@@ -544,17 +706,23 @@ public struct ScribbleHop: MiniGame {
             path.direction = Bool.random(using: &rng) ? 1 : -1
             bugs.append(Bug(path: path))
         } else {
-            guard from.kind == .plain else { return }
             for _ in 0..<8 {
-                let x = p.x + side * (p.w / 2 + Self.playerW / 2 + Self.holeRadius + Double.random(in: 6...18, using: &rng))
-                let y = p.y + Double.random(in: 4...26, using: &rng)
-                if x >= Self.holeRadius + 2, x <= GameWorld.width - Self.holeRadius - 2,
-                   leavesRoomToBounce(x...x, halfWidth: Self.holeRadius, bottom: y - Self.holeRadius) {
-                    holes.append(Hole(x: x, y: y))
+                let hole = Hole(x: p.x + side * (p.w / 2 + Self.playerW / 2 + Self.holeRadius + Double.random(in: 6...18, using: &rng)),
+                                y: p.y + Double.random(in: 4...26, using: &rng))
+                if fits(hole) {
+                    holes.append(hole)
                     return
                 }
             }
         }
+    }
+
+    /// Whether a hole has room: in the game area, on no path's way up, and not over a platform's bounce.
+    private func fits(_ hole: Hole) -> Bool {
+        hole.x >= Self.holeRadius + 2 && hole.x <= GameWorld.width - Self.holeRadius - 2
+            && holes.allSatisfy { Self.distance($0.x, hole.x) > 3 * Self.holeRadius || abs($0.y - hole.y) > 3 * Self.holeRadius }
+            && !hops.contains { Self.isOnTheWay(hole, from: $0.from, span: $0.to.span, y: $0.to.y, w: $0.to.w) }
+            && leavesRoomToBounce(hole.x...hole.x, halfWidth: Self.holeRadius, bottom: hole.y - Self.holeRadius)
     }
 
     /// Whether the player can bounce in place on any platform made so far (not counting the one a hazard is put over, or
@@ -562,31 +730,34 @@ public struct ScribbleHop: MiniGame {
     private func leavesRoomToBounce(_ span: ClosedRange<Double>, halfWidth: Double, bottom: Double,
                                     besides other: Platform? = nil) -> Bool {
         platforms.allSatisfy { q in
-            guard q.kind != .breaking, q != other, q.y + Self.bounceHeight + Self.playerH > bottom else { return true }
-            // The nearest the two get, around the wrap.
-            let between = Self.shortest((span.lowerBound + span.upperBound) / 2 - (q.span.lowerBound + q.span.upperBound) / 2)
-            let reach = (span.upperBound - span.lowerBound + q.span.upperBound - q.span.lowerBound) / 2
-            return abs(between) - reach >= halfWidth + Self.playerW / 2
+            q.kind == .breaking || q == other || Self.leavesRoom(on: q, span, halfWidth: halfWidth, bottom: bottom)
         }
     }
 
-    /// Whether the way from `from` to a platform centered at `x` (sliding by `amplitude`) goes past a hole.
-    private func crossesHole(from: Platform, to x: Double, amplitude: Double, y: Double, w: Double) -> Bool {
-        let room = max(w, from.w) / 2 + Self.playerW / 2 + Self.holeRadius
-        let toward = Self.shortest(x - from.x), slide = (from.maxX - from.minX) / 2
-        return holes.contains { h in
-            guard h.y + Self.holeRadius > from.y, h.y - Self.holeRadius < y + Self.bounceHeight + Self.playerH else { return false }
-            let at = Self.shortest(h.x - from.x)
-            return at > min(-slide, toward - amplitude) - room && at < max(slide, toward + amplitude) + room
-        }
+    private static func leavesRoom(on q: Platform, _ span: ClosedRange<Double>, halfWidth: Double, bottom: Double) -> Bool {
+        guard q.y + bounceHeight + playerH > bottom else { return true }
+        // The nearest the two get, around the wrap.
+        let between = shortest((span.lowerBound + span.upperBound) / 2 - (q.span.lowerBound + q.span.upperBound) / 2)
+        let reach = (span.upperBound - span.lowerBound + q.span.upperBound - q.span.lowerBound) / 2
+        return abs(between) - reach >= halfWidth + playerW / 2
     }
 
-    /// Whether a platform `w` wide at (`x`, `y`) keeps clear of the ones near that height (and of `other`, not made
-    /// yet), wherever a moving one slides: none overlap or sit just above or below each other.
-    private func isClear(_ x: Double, _ y: Double, _ w: Double, besides other: Platform) -> Bool {
-        (platforms.suffix(8) + [other]).allSatisfy { o in
+    /// Whether the way from `from` to a platform `w` wide at `y`, centered somewhere in `span`, goes past `hole`.
+    private static func isOnTheWay(_ hole: Hole, from: Platform, span: ClosedRange<Double>, y: Double, w: Double) -> Bool {
+        guard from.w < GameWorld.width, hole.y + holeRadius > from.y, hole.y - holeRadius < y + bounceHeight + playerH else { return false }
+        let room = max(w, from.w) / 2 + playerW / 2 + holeRadius
+        let start = (from.span.lowerBound + from.span.upperBound) / 2, slide = (from.span.upperBound - from.span.lowerBound) / 2
+        let toward = shortest((span.lowerBound + span.upperBound) / 2 - start), amplitude = (span.upperBound - span.lowerBound) / 2
+        let at = shortest(hole.x - start)
+        return at > min(-slide, toward - amplitude) - room && at < max(slide, toward + amplitude) + room
+    }
+
+    /// Whether a platform `w` wide at (`x`, `y`), sliding by `slide`, keeps clear of the ones near that height (and of
+    /// `other`, not made yet), wherever a moving one slides: none overlap or sit just above or below each other.
+    private func isClear(_ x: Double, _ y: Double, _ w: Double, slide: Double = 0, besides other: Platform? = nil) -> Bool {
+        (platforms + (other.map { [$0] } ?? [])).allSatisfy { o in
             abs(o.y - y) >= Self.clearance.vertical
-                || Self.distance(x, min(max(x, o.span.lowerBound), o.span.upperBound)) >= (w + o.w) / 2 + Self.clearance.sideways
+                || Self.distance(x, min(max(x, o.span.lowerBound), o.span.upperBound)) >= (w + o.w) / 2 + slide + Self.clearance.sideways
         }
     }
 

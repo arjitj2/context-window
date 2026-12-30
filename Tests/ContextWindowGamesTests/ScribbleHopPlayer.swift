@@ -176,6 +176,10 @@ struct ScribbleHopHumanPlayer {
             }
         }
         guard var choice = options.max(by: { $0.value < $1.value }) else { target = nil; return }
+        // Between two ways up it sticks with the one it's on its way to, unless the other gets it a good deal higher.
+        if let t = target, now.vy < 0 || vy < ScribbleHop.bounceVelocity * 0.8,
+           let same = options.first(where: { abs($0.top - t.top) < 0.5 && $0.spring == (t.offset == nil) }),
+           choice.value < same.value + 25 { choice = same }
         if Double.random(in: 0..<1, using: &rng) < skill.distraction {
             choice = options[Int.random(in: 0..<options.count, using: &rng)]
         }

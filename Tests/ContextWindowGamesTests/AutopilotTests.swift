@@ -215,8 +215,8 @@ func railwayRunnersAutopilotRidesRoofRuns(seed: UInt64) {
     #expect(coins >= 20)
 }
 
-/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), just before it shoots a bug and takes a spring.
-private let scribbleHopClipFrom = 28.0
+/// Scribble Hop's clip starts this far in (`from_of` in scripts/render-game-clips.sh), on burning platforms, just before a fork past a hole.
+private let scribbleHopClipFrom = 24.0
 
 @Test(arguments: 1...20)
 func scribbleHopAutopilotOutlastsTheClipAndKeepsClimbing(seed: UInt64) {
