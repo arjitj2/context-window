@@ -52,9 +52,9 @@ const quick: Game[] = [
   },
   {
     name: "Railway Runners",
-    line: "Switch lanes past the trains, jump and roll, and take the ramps up to run the coin-lined roofs.",
+    line: "Weave between the trains, jump and roll, dodge the ones coming at you, and hop from roof to roof for coins.",
     image: "/games/railwayrunners.png",
-    alt: "Railway Runners: the player running up a ramp and along a row of train roofs, collecting coins",
+    alt: "Railway Runners: the player running up a ramp and hopping across train roofs that fork left and right, collecting coins",
   },
   {
     name: "Little Feathers",

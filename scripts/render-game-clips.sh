@@ -35,7 +35,7 @@ from_of() {
     orbit)   echo 1.0 ;;   # the first obstacles are landing
     meter)   echo 0.3 ;;   # the needle heads for the first zone
     flip)    echo 1.0 ;;   # the first obstacles are close
-    railwayrunners) echo 27.8 ;;   # up a ramp and along a roof run
+    railwayrunners) echo 13.2 ;;   # up a ramp, across the roofs and through a fork
     littlefeathers) echo 10.2 ;;   # thrown high off a hill, then diving onto the next downslope
     spiraldrop) echo 46.5 ;;   # deep in the tower, falling through and smashing a level
     scribblehop) echo 24.0 ;;   # burning platforms, then a fork past a hole
