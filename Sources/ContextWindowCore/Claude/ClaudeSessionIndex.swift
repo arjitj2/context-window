@@ -18,47 +18,98 @@ public final class ClaudeSessionIndex {
     private var localIDByTitle: [String: String] = [:]
     private var spawnedLocalIDs: Set<String> = []
     private var directoryStamps: [String: Date] = [:]
-    /// Number of full rescans, for tests.
+    private var cachedFiles: [String: CachedFile] = [:]
+    /// Number of refreshes, for tests.
     public private(set) var refreshCount = 0
+
+    private struct Entry {
+        let record: ClaudeSessionRecord
+        let lastFocusedAt: Double?
+        let cliSessionIDs: [String]
+    }
+
+    private struct CachedFile {
+        let stamp: FileStamp
+        let entry: Entry?
+    }
+
+    /// Differs when a file was written to or replaced.
+    private struct FileStamp: Equatable {
+        let inode: UInt64
+        let size: Int64
+        let modifiedSeconds: Int
+        let modifiedNanoseconds: Int
+
+        init?(path: String) {
+            var info = stat()
+            guard stat(path, &info) == 0 else { return nil }
+            inode = info.st_ino
+            size = info.st_size
+            modifiedSeconds = info.st_mtimespec.tv_sec
+            modifiedNanoseconds = info.st_mtimespec.tv_nsec
+        }
+    }
 
     public init(directory: URL) {
         self.directory = directory
     }
 
+    /// Reads the records that are new or changed since the last refresh and rebuilds the lookups. Runs on the
+    /// main thread, which also draws the games, so unchanged records aren't read again.
     public func refresh() {
         refreshCount += 1
         directoryStamps = currentDirectoryStamps()
+        var files: [String: CachedFile] = [:]
         var map: [String: ClaudeSessionRecord] = [:]
         var latestFocus: (id: String, at: Double)?
         var byTitle: [String: String] = [:]
         var spawned: Set<String> = []
-        let fm = FileManager.default
         for account in Self.children(of: directory) {
             for org in Self.children(of: account) {
                 for file in Self.children(of: org) where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
-                    guard let data = fm.contents(atPath: file.path),
-                          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let localID = json["sessionId"] as? String,
-                          (json["isArchived"] as? Bool) != true
-                    else { continue }
-                    let record = ClaudeSessionRecord(localID: localID, title: json["title"] as? String ?? "",
-                                                     cwd: json["cwd"] as? String, isArchived: false,
-                                                     isSpawned: Self.isSpawned(json))
-                    if !record.title.isEmpty { byTitle[record.title] = localID }
-                    if record.isSpawned { spawned.insert(localID) }
-                    if let focused = json["lastFocusedAt"] as? Double, focused > (latestFocus?.at ?? -1) {
-                        latestFocus = (localID, focused)
+                    guard let cached = cachedFile(at: file.path) else { continue }
+                    files[file.path] = cached
+                    guard let entry = cached.entry else { continue }
+                    let record = entry.record
+                    if !record.title.isEmpty { byTitle[record.title] = record.localID }
+                    if record.isSpawned { spawned.insert(record.localID) }
+                    if let focused = entry.lastFocusedAt, focused > (latestFocus?.at ?? -1) {
+                        latestFocus = (record.localID, focused)
                     }
-                    for key in ["cliSessionId", "lastAssistantCliSessionId"] {
-                        if let cli = json[key] as? String { map[cli] = record }
-                    }
+                    for cli in entry.cliSessionIDs { map[cli] = record }
                 }
             }
         }
+        cachedFiles = files
         byCLISession = map
         focusedLocalID = latestFocus?.id
         localIDByTitle = byTitle
         spawnedLocalIDs = spawned
+    }
+
+    /// The file's contents from the last refresh if it hasn't changed since, else read now. nil when it can't be read.
+    private func cachedFile(at path: String) -> CachedFile? {
+        // Stamped before reading, so a write during the read shows as a change next time.
+        guard let stamp = FileStamp(path: path) else { return nil }
+        if let cached = cachedFiles[path], cached.stamp == stamp { return cached }
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        return CachedFile(stamp: stamp, entry: Self.entry(from: data))
+    }
+
+    /// Everything the index uses. The rest of a record (connector settings, mostly) is hundreds of KB.
+    private static let recordFields: Set<String> = ["sessionId", "title", "cwd", "isArchived", "lastFocusedAt", "cliSessionId",
+                                                    "lastAssistantCliSessionId", "spawnedFrom", "startChain"]
+
+    /// nil for an archived record, or one that isn't complete JSON.
+    private static func entry(from data: Data) -> Entry? {
+        guard let json = JSONFields.read(recordFields, from: data),
+              let localID = json["sessionId"] as? String,
+              (json["isArchived"] as? Bool) != true
+        else { return nil }
+        let record = ClaudeSessionRecord(localID: localID, title: json["title"] as? String ?? "",
+                                         cwd: json["cwd"] as? String, isArchived: false, isSpawned: isSpawned(json))
+        return Entry(record: record, lastFocusedAt: json["lastFocusedAt"] as? Double,
+                     cliSessionIDs: ["cliSessionId", "lastAssistantCliSessionId"].compactMap { json[$0] as? String })
     }
 
     /// True for a local session another session started (see `ClaudeSessionRecord.isSpawned`).
