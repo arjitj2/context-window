@@ -26,8 +26,20 @@ public struct RailwayRunners: MiniGame {
         var ramp = false
         /// A train in a roof run: the run's number (1, 2, …); 0 for everything else.
         var chain = 0
-        /// An oncoming train: how fast it drives toward the player (depth per second), on top of the run's own speed.
+        /// A train that drives toward the player: how fast (depth per second), on top of the run's own speed.
         var approach = 0.0
+        /// It stands still until it's this close. An oncoming train sets off out of sight; one that pulls out stands
+        /// there flashing its lights first.
+        var startsAt = Double.infinity
+
+        var isMoving: Bool { approach > 0 && z <= startsAt }
+
+        /// Where it will be `ahead` seconds from now, for a run at `speed`.
+        func z(ahead: Double, speed: Double) -> Double {
+            guard approach > 0 else { return z - speed * ahead }
+            let still = max(0, (z - startsAt) / speed)
+            return z - speed * ahead - approach * max(0, ahead - still)
+        }
 
         var width: Double {
             switch kind {
@@ -61,6 +73,10 @@ public struct RailwayRunners: MiniGame {
     static let frontLip = 3.0, roofEdge = 3.0
     /// An oncoming train's lamps, and how far ahead of it the track is lit, in strips.
     static let lampSize = 10.0, beamLength = 150.0, beamSpacing = 22.0
+    /// How often the lamps of a train about to pull out go on (times a second).
+    static let flashRate = 4.0
+    /// The longest step it moves in one go: at top speed a longer one could pass right through a hurdle.
+    static let longestStep = 1.0 / 60
     /// A ramp rises from the track to a train's roof over this much depth.
     static let rampLength = 100.0
     /// The player walks up anything this much higher than their feet (a ramp, a roof met from a ramp);
@@ -72,8 +88,9 @@ public struct RailwayRunners: MiniGame {
     static let slamVelocity = 700.0
     /// Changing one track takes 60 / 500 = 0.12 s.
     static let laneSpeed = 500.0
-    /// Depth units per second; the cap is reached after 22.5 s.
-    static let startSpeed = 190.0, acceleration = 8.0, maxSpeed = 370.0
+    /// Depth units per second: up to `fullSpeed` after 22.5 s, then creeping on to `topSpeed` between two times (s).
+    static let startSpeed = 190.0, acceleration = 8.0, fullSpeed = 370.0, topSpeed = 444.0
+    static let creepTime = 60.0...150.0
     /// Coins: a square `coinSize` wide, every `coinSpacing` in depth, floating `coinLift` above what's under them.
     static let coinSize = 7.0, coinSpacing = 26.0, coinLift = 6.0
     /// Points a coin adds to the score.
@@ -117,8 +134,8 @@ public struct RailwayRunners: MiniGame {
     var coinsAhead: [Coin] = []
     /// Coins picked up this run.
     private(set) var coins = 0
-    private(set) var speed = startSpeed
-    private(set) var time = 0.0
+    var time = 0.0
+    var speed: Double { Self.speed(at: time) }
     private(set) var distance = 0.0
     var track: Track
     private let seed: UInt64
@@ -127,6 +144,11 @@ public struct RailwayRunners: MiniGame {
         self.seed = seed
         track = Track(seed: seed)
         fill()
+    }
+
+    static func speed(at time: Double) -> Double {
+        let creep = (time - creepTime.lowerBound) / (creepTime.upperBound - creepTime.lowerBound)
+        return min(startSpeed + acceleration * time, fullSpeed) + (topSpeed - fullSpeed) * min(max(creep, 0), 1)
     }
 
     static func laneX(_ lane: Int) -> Double { Double(lane - 1) * laneWidth }
@@ -149,15 +171,18 @@ public struct RailwayRunners: MiniGame {
     private mutating func jump() { body.act(.up, among: obstacles) }
 
     public mutating func step(dt: Double) {
+        let dt = min(dt, maxStep), parts = (dt / Self.longestStep - 0.001).rounded(.up)
+        for _ in 0..<Int(max(parts, 1)) { move(dt: dt / max(parts, 1)) }
+    }
+
+    private mutating func move(dt: Double) {
         guard isStarted, !isOver else { return }
-        let dt = min(dt, maxStep)
         time += dt
-        speed = min(Self.startSpeed + Self.acceleration * time, Self.maxSpeed)
 
         let travel = speed * dt
         distance += travel
         track.nextZ -= travel
-        for i in obstacles.indices { obstacles[i].z -= travel + obstacles[i].approach * dt }
+        for i in obstacles.indices { obstacles[i].z -= travel + (obstacles[i].isMoving ? obstacles[i].approach * dt : 0) }
         obstacles.removeAll { $0.z + $0.depth < -60 }
         for i in coinsAhead.indices { coinsAhead[i].z -= travel }
         coinsAhead.removeAll { $0.z < -20 }
@@ -223,16 +248,18 @@ public struct RailwayRunners: MiniGame {
             x = abs(target - x) <= move ? target : x + (target > x ? move : -move)
 
             // A ramp under the player lifts them (also stepping onto it from the side); a roof up to a step higher
-            // than their feet is walked onto. Otherwise fall when the ground drops away, and land.
+            // than their feet is walked onto. Otherwise fall when the ground drops away, and land, but only on what was
+            // under them: jumping at a train doesn't put them on its roof.
             let (floor, onRamp) = underfoot(among: obstacles, ahead: ahead, speed: speed)
             if y < floor, onRamp || floor - y <= step + 0.001 {
                 y = floor
                 vy = max(vy, 0)
             }
             if y > floor || vy > 0 {
+                let wasAbove = y >= floor
                 vy -= gravity * dt
                 y += vy * dt
-                if y <= floor {
+                if wasAbove, y <= floor {
                     y = floor
                     vy = 0
                     if rollOnLanding {
@@ -253,7 +280,7 @@ public struct RailwayRunners: MiniGame {
             let mid = playerDepth / 2
             var top = 0.0, ramp = false
             for o in obstacles where o.kind == .train && abs(x - laneX(o.lane)) < trainW / 2 {
-                let z = o.z - (speed + o.approach) * ahead
+                let z = o.z(ahead: ahead, speed: speed)
                 if z <= mid, mid <= z + o.depth {
                     if trainH >= top { top = trainH; ramp = false }
                 } else if o.ramp, z - rampLength <= mid, mid < z {
@@ -267,7 +294,7 @@ public struct RailwayRunners: MiniGame {
         /// Whether the player is touching any of `obstacles`, or is within `margin` (depth) of it.
         func hitsAny(of obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0, margin: Double = 0) -> Bool {
             obstacles.contains { o in
-                let z = o.z - (speed + o.approach) * ahead
+                let z = o.z(ahead: ahead, speed: speed)
                 return z < playerDepth + margin && z + o.depth > -margin
                     && abs(x - laneX(o.lane)) < (width + o.width) / 2
                     && y < o.blocks.upperBound && y + height > o.blocks.lowerBound
@@ -311,7 +338,7 @@ public struct RailwayRunners: MiniGame {
         // Everything standing on the track, far to near, so nearer things cover farther ones.
         var standing: [(z: Double, shapes: [GameShape])] = []
         for o in obstacles where o.z - (o.ramp ? Self.rampLength : 0) < Self.farZ {
-            standing += Self.pieces(of: o)
+            standing += Self.pieces(of: o, flash: (time * Self.flashRate).truncatingRemainder(dividingBy: 1) < 0.5)
         }
         for c in coinsAhead where c.z < Self.farZ {
             standing.append((c.z, [Self.face(.pickup, x: c.x, z: c.z, w: Self.coinSize, h: Self.coinSize,
@@ -329,7 +356,7 @@ public struct RailwayRunners: MiniGame {
     /// An obstacle as depth-sorted pieces. A hurdle is two posts and a low bar; a gate is two tall posts and a
     /// sign overhead; a train is its body, built from slices back to front so it reads as a box running into the
     /// distance, then its front with a windshield. A ramp is slices rising toward the train's roof.
-    private static func pieces(of o: Obstacle) -> [(z: Double, shapes: [GameShape])] {
+    private static func pieces(of o: Obstacle, flash: Bool) -> [(z: Double, shapes: [GameShape])] {
         let cx = laneX(o.lane)
         switch o.kind {
         case .hurdle:
@@ -368,7 +395,7 @@ public struct RailwayRunners: MiniGame {
                     face(.accent, x: cx - trainW / 2 + 7, z: near, w: 5, h: 4, lift: 6),
                     face(.accent, x: cx + trainW / 2 - 7, z: near, w: 5, h: 4, lift: 6),
                 ]))
-                if o.approach > 0 { out += headlights(of: o) }
+                if o.isMoving || (o.approach > 0 && flash) { out += headlights(of: o) }
             }
             if o.ramp {
                 // Back to front, so each lower slice covers the taller one behind it: a slope up to the roof.
@@ -385,12 +412,14 @@ public struct RailwayRunners: MiniGame {
         }
     }
 
-    /// An oncoming train's lights: two big lamps, and the track lit up ahead of it, in the color of things to avoid.
+    /// A moving train's lights: two big lamps, and the track lit up ahead of it, in the color of things to avoid.
+    /// One that's about to pull out only flashes its lamps.
     private static func headlights(of o: Obstacle) -> [(z: Double, shapes: [GameShape])] {
         let cx = laneX(o.lane)
         var out = [(z: o.z - 0.01, shapes: [-1.0, 1].map {
             face(.pickup, x: cx + $0 * (trainW / 2 - 10), z: o.z, w: lampSize, h: lampSize, lift: 5)
         })]
+        guard o.isMoving else { return out }
         var z = o.z - beamSpacing / 2
         while z > max(o.z - beamLength, -20) {
             out.append((z, [face(.hazard, x: cx, z: z, w: trainW * 0.8, h: 2)]))

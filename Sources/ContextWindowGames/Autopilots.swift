@@ -190,8 +190,8 @@ public enum RailwayRunnersAutopilot {
             let now = Double(i) * beat, dt = beat / Double(stepsPerBeat)
             // Only what's passing the player during this beat matters to it.
             let near = obstacles.filter { o in
-                let v = speed + o.approach
-                return o.z - RailwayRunners.rampLength - RailwayRunners.playerDepth <= v * (now + beat) && o.z + o.depth >= v * now - 1
+                o.z(ahead: now + beat, speed: speed) <= RailwayRunners.rampLength + RailwayRunners.playerDepth
+                    && o.z(ahead: now, speed: speed) + o.depth >= -1
             }
             let nearCoins = coins.filter { $0.z > speed * now - 8 && $0.z < speed * (now + beat) + 8 }
             var next: [Plan] = [], places: [Int: Int] = [:]

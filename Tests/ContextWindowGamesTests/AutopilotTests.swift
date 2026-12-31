@@ -58,11 +58,17 @@ func railwayRunnersAutopilotDodgesTrainsAndHurdles(seed: UInt64) {
     #expect(game.score >= 200)
 }
 
-/// Past the speed cap and the tightest pieces: all of them can still be got through.
-@Test(arguments: 1...10)
-func railwayRunnersAutopilotLastsAtTopSpeed(seed: UInt64) {
-    let game = play(RailwayRunners(seed: seed), seconds: RailwayRunners.lateTime + 10)
-    #expect(!game.isOver)
+/// The run gets harder until two and a half minutes in: every part of it can still be got through.
+@Test(arguments: [0.0, 40, 90, 150], 1...6)
+func railwayRunnersAutopilotLastsHoweverHardItGets(from: Double, seed: UInt64) {
+    var game = RailwayRunners(seed: seed)
+    if from > 0 {
+        game.press()
+        game.time = from
+        game.obstacles = []
+        game.track.nextZ = RailwayRunners.farZ
+    }
+    #expect(!play(game, seconds: 45).isOver)
 }
 
 /// Little Feathers' clip runs from 10.2 s to 15.7 s (scripts/render-game-clips.sh).

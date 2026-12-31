@@ -2,7 +2,10 @@
 ///
 /// Lanes only mean something if you have to change them, so a piece knows which lanes the one before it left open
 /// and closes those first. After a few warm-up rows the pieces are dealt from a shuffled bag, so every kind keeps
-/// coming and none comes twice in a row, with a breather (just coins) after every three or four.
+/// coming and none comes twice in a row, with a breather (just coins) every so often.
+///
+/// Past the first half minute it doesn't get harder by leaving less time to react: the time to change lanes in stays
+/// the same. It asks for more moves at once (`heat`), in rushes that grow, with new kinds of train as it goes.
 extension RailwayRunners {
     enum Piece: CaseIterable {
         /// One row of one to three obstacles, to warm up on.
@@ -38,6 +41,24 @@ extension RailwayRunners {
     static let restTime = (easy: 0.8, hard: 0.6)
     /// From one wall of a slalom, one row of a mixed piece and one wave of oncoming trains to the next.
     static let wallTime = (easy: 1.25, hard: 0.98), mixedTime = (easy: 1.5, hard: 1.2), waveTime = (easy: 1.2, hard: 0.95)
+    // What makes it harder from then on.
+
+    /// `heat`, 0...1, is the chance a move is chained to the next: a hurdle or a gate right where you change lanes to.
+    /// It rises to `steadyHeat` between these two times, and is `rushHeat` higher in a rush.
+    static let heatTime = 25.0...150.0, steadyHeat = 0.6, rushHeat = 0.4
+    /// A rush: this many pieces on the ground with no pause between them, the first at `firstRush` and then one every
+    /// `rushEvery`, each a piece longer than the last up to the longest. A breather follows it.
+    static let firstRush = 40.0, rushEvery = 30.0, rushPieces = 3...5
+    /// A breather comes after this many pieces, and after more of them later on.
+    static let breatherEvery = 3...4, lateBreatherEvery = 5...6
+    /// From when trains pull out in front of you, and from when oncoming ones turn up in any piece on the ground, and
+    /// the chance of each in one wall of trains.
+    static let pullOutTime = 45.0, strayTime = 90.0, pullOutChance = 0.4, strayChance = 0.35
+    /// A train that pulls out sets off this long before it's met.
+    static let pullOutLead = 0.8
+    /// From when coins stop marking the way so often, and from when they line the harder way.
+    static let fewerTrailsTime = 60.0, temptTime = 90.0, lateTrailChance = 0.3, temptChance = 0.6
+
     /// How far behind the trains' fronts the hurdle or gate in an open lane stands: time to get into the lane first.
     static let entryTime = 0.3
     /// Between the hurdles and gates in a squeeze (a jump lasts 0.5 s, a roll 0.55 s).
@@ -68,6 +89,8 @@ extension RailwayRunners {
         private(set) var open: Set<Int> = [0, 1, 2]
         private var bag: [Piece] = []
         private var untilBreather = 4
+        /// The rushes so far, and how many pieces are left of the one going on.
+        private(set) var rushes = 0, rushLeft = 0
         private var roofRuns = 0
         private var rng: SplitMix64
 
@@ -76,7 +99,7 @@ extension RailwayRunners {
         private(set) var coins: [Coin] = []
 
         // The piece being laid: where it starts, how fast the run is there, and how hard it is (0...1).
-        private var start = 0.0, speed = 0.0, difficulty = 0.0, late = 0.0
+        private var start = 0.0, speed = 0.0, difficulty = 0.0, late = 0.0, heat = 0.0, met = 0.0
 
         init(seed: UInt64) { rng = SplitMix64(seed: seed) }
 
@@ -89,11 +112,13 @@ extension RailwayRunners {
         /// Lays `piece` at `nextZ`, and moves `nextZ` past it.
         mutating func lay(_ piece: Piece, time: Double, speed now: Double) {
             // The run is still speeding up at first: the piece is spaced for the speed it's met at.
-            let met = time + nextZ / now
+            met = time + nextZ / now
             start = nextZ
-            speed = min(startSpeed + acceleration * (met + 1), maxSpeed)
+            speed = RailwayRunners.speed(at: met + 1)
             difficulty = min(met / rampTime, 1)
             late = min(max((met - rampTime) / (lateTime - rampTime), 0), 1)
+            let steady = (met - heatTime.lowerBound) / (heatTime.upperBound - heatTime.lowerBound)
+            heat = steadyHeat * min(max(steady, 0), 1) + (rushLeft > 0 ? rushHeat : 0)
             obstacles = []
             coins = []
             laid.append(piece)
@@ -107,24 +132,34 @@ extension RailwayRunners {
             case .roofs: end = roofs()
             case .breather: end = breather()
             }
-            if piece != .row, piece != .breather { end += eased(restTime) }
+            if piece != .row, piece != .breather { end += rushLeft > 0 ? clearTime : eased(restTime) }
             nextZ = z(end)
         }
 
-        /// The next piece from the bag, or a breather when one is due.
+        /// The next piece from the bag, or a breather when one is due: every so often, and after a rush.
         private mutating func pick(_ met: Double) -> Piece {
-            untilBreather -= 1
-            if untilBreather < 0 {
-                untilBreather = Int.random(in: 3...4, using: &rng)
-                return .breather
+            if rushLeft > 0 {
+                rushLeft -= 1
+                if rushLeft == 0 { untilBreather = 0 }
+            } else if met >= firstRush + rushEvery * Double(rushes) {
+                rushLeft = min(rushPieces.lowerBound + rushes, rushPieces.upperBound)
+                rushes += 1
             }
-            let last = laid.last { $0 != .breather }
-            if bag.allSatisfy({ $0 == last }) {
+            if rushLeft == 0 {
+                untilBreather -= 1
+                if untilBreather < 0 {
+                    untilBreather = Int.random(in: met < fewerTrailsTime ? breatherEvery : lateBreatherEvery, using: &rng)
+                    return .breather
+                }
+            }
+            let last = laid.last { $0 != .breather }, rushing = rushLeft > 0
+            func fits(_ piece: Piece) -> Bool { piece != last && !(rushing && piece == .roofs) }
+            if !bag.contains(where: fits) {
                 var more: [Piece] = [.slalom, .squeeze, .mixed, .roofs, .roofs]
                 if met >= oncomingTime { more.append(.oncoming) }
                 bag += more.shuffled(using: &rng)
             }
-            return bag.remove(at: bag.firstIndex { $0 != last } ?? 0)
+            return bag.remove(at: bag.firstIndex(where: fits)!)
         }
 
         // MARK: Helpers
@@ -142,6 +177,36 @@ extension RailwayRunners {
         private mutating func train(_ lane: Int, _ from: Double, _ to: Double) {
             obstacles.append(Obstacle(lane: lane, z: z(from), depth: speed * (to - from), kind: .train))
         }
+
+        /// A train that drives at the player and is met at `t`, having set off when it was `startsAt` away. It takes as
+        /// long to pass as a parked one of `length` would, but never starts out past `t` + `within`: what it drives over
+        /// has to be clear.
+        private mutating func movingTrain(_ lane: Int, _ t: Double, length: Double, within: Double, startsAt: Double) {
+            let approach = speed * oncomingShare, comes = approach * startsAt / (speed + approach)
+            let depth = min(length * (speed + approach), speed * within - comes)
+            obstacles.append(Obstacle(lane: lane, z: z(t) + comes, depth: depth, kind: .train, approach: approach, startsAt: startsAt))
+        }
+
+        /// How close an oncoming train sets off: just out of sight.
+        static let outOfSight = farZ + 20
+
+        /// A wall of trains met at `t`, `lengths` long, the longest of them no longer than `full`. Later on one of them
+        /// may be about to pull out, or already on its way.
+        private mutating func wall(_ trains: [(lane: Int, length: Double)], at t: Double, full: Double) {
+            let within = full + clearTime - 0.04
+            let stray = met >= strayTime && chance(strayChance), pullsOut = met >= pullOutTime && chance(pullOutChance)
+            let mover = stray || pullsOut ? Int.random(in: 0..<trains.count, using: &rng) : nil
+            for (i, one) in trains.enumerated() {
+                if i == mover {
+                    movingTrain(one.lane, t, length: one.length, within: within,
+                                startsAt: stray ? Self.outOfSight : pullOutLead * speed * (1 + oncomingShare))
+                } else {
+                    train(one.lane, t, t + one.length)
+                }
+            }
+        }
+
+        private mutating func trailComes() -> Bool { chance(met < fewerTrailsTime ? trailChance : lateTrailChance) }
 
         private mutating func put(_ kind: Kind, _ lane: Int, _ t: Double) {
             let depth = kind == .gate ? gateDepth : hurdleDepth
@@ -216,19 +281,21 @@ extension RailwayRunners {
                 let full = eased(wallTime) * random(0.95...1.1) - clearTime
                 // One train fills the wall's whole length; the other may be shorter.
                 let lengths = [full, full * random(0.45...1)].shuffled(using: &rng)
-                for (lane, length) in zip((0..<lanes).filter { $0 != way }, lengths) { train(lane, t, t + length) }
+                wall(zip((0..<lanes).filter { $0 != way }, lengths).map { ($0, $1) }, at: t, full: full)
+                if chance(heat) { put(chance(0.5) ? .hurdle : .gate, way, t + entryTime) }
                 path += [(t - 0.08, way), (t + full, way)]
                 open = [way]
                 t += full + clearTime
             }
-            if chance(trailChance) { trail(path) }
+            if trailComes() { trail(path) }
             return t - clearTime
         }
 
         private mutating func mixed() -> Double {
             var t = 0.0, path: [(t: Double, lane: Int)] = []
-            for _ in 0..<Int.random(in: 2...3, using: &rng) {
-                let full = eased(mixedTime) - clearTime
+            var tempted = false
+            for _ in 0..<(Int.random(in: 2...3, using: &rng) + (heat > 0.5 ? 1 : 0)) {
+                var full = eased(mixedTime) - clearTime
                 var ways: Set<Int>
                 if chance(0.5) {
                     ways = [nextOpen()]
@@ -238,14 +305,25 @@ extension RailwayRunners {
                     if let lane = open.sorted().randomElement(using: &rng) { ways.remove(lane) }
                 }
                 t += farther(to: ways)
-                for lane in 0..<lanes where !ways.contains(lane) { train(lane, t, t + full * random(0.8...1)) }
-                var kinds: [Kind] = [.hurdle, .gate].shuffled(using: &rng)
-                for lane in ways.sorted() { put(kinds.removeFirst(), lane, t + entryTime) }
-                if let lane = ways.sorted().randomElement(using: &rng) { path += [(t - 0.05, lane), (t + full, lane)] }
+                // Later on, of two ways one may be harder, with one thing after another, and lined with coins.
+                let tempts = ways.count == 2 && met >= temptTime && chance(temptChance)
+                if tempts { full = entryTime + eased(squeezeTime) + 0.2 }
+                let closed = (0..<lanes).filter { !ways.contains($0) }
+                wall(closed.map { ($0, full * random(0.8...1)) }, at: t, full: full)
+                let kinds: [Kind] = [.hurdle, .gate].shuffled(using: &rng)
+                for (lane, kind) in zip(ways.sorted(), kinds) { put(kind, lane, t + entryTime) }
+                if tempts {
+                    let harder = Int.random(in: 0...1, using: &rng)
+                    put(kinds[1 - harder], ways.sorted()[harder], t + entryTime + eased(squeezeTime))
+                    trail([(t, ways.sorted()[harder]), (t + full, ways.sorted()[harder])], spacing: coinSpacing)
+                    tempted = true
+                } else if let lane = ways.sorted().randomElement(using: &rng) {
+                    path += [(t - 0.05, lane), (t + full, lane)]
+                }
                 open = ways
                 t += full + clearTime
             }
-            if chance(trailChance) { trail(path) }
+            if !tempted, trailComes() { trail(path) }
             return t - clearTime
         }
 
@@ -258,7 +336,7 @@ extension RailwayRunners {
             func other(_ k: Kind) -> Kind { k == .hurdle ? .gate : .hurdle }
             if chance(0.5) {
                 // Down one lane: a jump and a roll by turns.
-                let count = Int.random(in: 2...3, using: &rng)
+                let count = Int.random(in: 2...3, using: &rng) + (heat > 0.5 ? 1 : 0)
                 for i in 0..<count {
                     if i > 0 { t += apart }
                     put(kind, way, t)
@@ -268,7 +346,7 @@ extension RailwayRunners {
                 for lane in 0..<lanes where lane != way { train(lane, 0, end) }
                 path.append((end, way))
                 open = [way]
-                if chance(trailChance) { trail(path) }
+                if trailComes() { trail(path) }
                 return end
             }
             // Halfway, the open lane closes and the one beside it opens; the third lane is closed all along.
@@ -283,13 +361,13 @@ extension RailwayRunners {
             train(3 - way - then, 0, end)
             path += [(opens + 0.1, way), (closes - 0.15, then), (end, then)]
             open = [then]
-            if chance(trailChance) { trail(path) }
+            if trailComes() { trail(path) }
             return end
         }
 
         private mutating func oncoming() -> Double {
-            let approach = speed * oncomingShare, passing = 0.45...0.65
-            var t = 0.0, end = 0.0, path: [(t: Double, lane: Int)] = []
+            let passing = 0.34...0.48
+            var t = 0.0, path: [(t: Double, lane: Int)] = []
             for _ in 0..<Int.random(in: 3...5, using: &rng) {
                 // Down every lane the player can be in, and sometimes one more.
                 var closed = open.count == lanes ? [Int.random(in: 0..<lanes, using: &rng)] : open
@@ -297,19 +375,17 @@ extension RailwayRunners {
                    let more = (0..<lanes).filter({ !closed.contains($0) }).randomElement(using: &rng) { closed.insert(more) }
                 let ways = Set(0..<lanes).subtracting(closed)
                 t += farther(to: ways)
-                // The player meets it at `t`: it starts that much farther back, and passes sooner than a parked one.
-                let from = z(t) * (speed + approach) / speed
                 for lane in closed.sorted() {
-                    let depth = speed * random(passing)
-                    obstacles.append(Obstacle(lane: lane, z: from, depth: depth, kind: .train, approach: approach))
-                    // It drives over everything between where it starts and where it's met, so all of that stays clear.
-                    end = max(end, (from + depth - start) / speed)
+                    movingTrain(lane, t, length: random(passing), within: .infinity, startsAt: Self.outOfSight)
                 }
+                if ways.count == 1, chance(heat * 0.6), let way = ways.first { put(chance(0.5) ? .hurdle : .gate, way, t + entryTime) }
                 open = ways
                 if let lane = open.sorted().randomElement(using: &rng) { path += [(t, lane), (t + 0.45, lane)] }
-                t += max(eased(waveTime) * random(0.95...1.1), passing.upperBound * speed / (speed + approach) + clearTime)
+                t += max(eased(waveTime) * random(0.95...1.1), passing.upperBound + clearTime)
             }
-            // Coins to follow while the last trains go by.
+            // The last trains drive over everything up to where they started, so all of that stays clear: coins to follow
+            // while they go by.
+            let end = obstacles.map { ($0.z + $0.depth - start) / speed }.max() ?? t
             if let last = path.last { trail([(last.t, last.lane), (end, last.lane)]) }
             return end - 0.3
         }
@@ -370,7 +446,7 @@ extension RailwayRunners {
                     continue
                 }
                 let next = lane == 1 ? (cameFrom.map { 2 - $0 } ?? (chance(0.5) ? 0 : 2)) : 1
-                let shift = chance(diagonalChance * difficulty) ? random(roofGap) : -random(roofOverlap)
+                let shift = chance(diagonalChance * difficulty + 0.4 * late) ? random(roofGap) : -random(roofOverlap)
                 chain[here].to = max(chain[here].to, lastEnd(next) + roofBreak - shift)
                 let from = chain[here].to + shift
                 chain.append(Roof(lane: next, from: from, to: from + random(roofLength)))
