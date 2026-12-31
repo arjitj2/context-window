@@ -71,8 +71,9 @@ public struct RailwayRunners: MiniGame {
     static let trainW = 46.0, trainH = 44.0
     /// The lit edge along the top of a train's front, and the dark edge across the far end of its roof.
     static let frontLip = 3.0, roofEdge = 3.0
-    /// An oncoming train's lamps, and how far ahead of it the track is lit, in strips.
-    static let lampSize = 10.0, beamLength = 150.0, beamSpacing = 22.0
+    /// An oncoming train's lamps, and the light they throw on the track: how far ahead, and how wide where it ends.
+    /// It fades out in this many layers, each reaching farther than the one over it.
+    static let lampSize = 10.0, beamLength = 190.0, beamWidth = 64.0, beamLayers = 5
     /// How often the lamps of a train about to pull out go on (times a second).
     static let flashRate = 4.0
     /// The longest step it moves in one go: at top speed a longer one could pass right through a hurdle.
@@ -412,18 +413,23 @@ public struct RailwayRunners: MiniGame {
         }
     }
 
-    /// A moving train's lights: two big lamps, and the track lit up ahead of it, in the color of things to avoid.
-    /// One that's about to pull out only flashes its lamps.
+    /// A moving train's lights: two big lamps, and a glow on the track ahead of it that spreads and fades with
+    /// distance. One that's about to pull out only flashes its lamps.
     private static func headlights(of o: Obstacle) -> [(z: Double, shapes: [GameShape])] {
         let cx = laneX(o.lane)
         var out = [(z: o.z - 0.01, shapes: [-1.0, 1].map {
             face(.pickup, x: cx + $0 * (trainW / 2 - 10), z: o.z, w: lampSize, h: lampSize, lift: 5)
         })]
         guard o.isMoving else { return out }
-        var z = o.z - beamSpacing / 2
-        while z > max(o.z - beamLength, -20) {
-            out.append((z, [face(.hazard, x: cx, z: z, w: trainW * 0.8, h: 2)]))
-            z -= beamSpacing
+        // Slices that touch, so it's one patch of light rather than stripes across the track.
+        let slice = 6.0
+        for i in 0..<Int(beamLength / slice) {
+            let far = o.z - Double(i) * slice, near = max(far - slice, -20)
+            guard near < far else { break }
+            let reach = Double(i) * slice / beamLength, s = scale(near)
+            let w = (trainW - 8 + (beamWidth - trainW + 8) * reach) * s
+            let light = GameShape(.glow, x: vanishX + cx * s - w / 2, y: groundY(near), w: w, h: groundY(far) - groundY(near))
+            out.append((near, Array(repeating: light, count: beamLayers - Int(reach * Double(beamLayers)))))
         }
         return out
     }

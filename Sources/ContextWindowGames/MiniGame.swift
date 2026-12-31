@@ -13,6 +13,8 @@ public struct GameShape: Equatable, Sendable {
         case path, pathFace
         /// Something to pick up (a coin in Railway Runners).
         case pickup
+        /// Light on the ground, see-through: headlights in Railway Runners. Layers add up.
+        case glow
         /// Wood: logs in Jaywalk Avenue, platforms that break in Scribble Hop.
         case wood
         /// Metal: springs in Scribble Hop.

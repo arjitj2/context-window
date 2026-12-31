@@ -55,7 +55,7 @@ extension RailwayRunners {
     /// the chance of each in one wall of trains.
     static let pullOutTime = 45.0, strayTime = 90.0, pullOutChance = 0.4, strayChance = 0.35
     /// A train that pulls out sets off this long before it's met.
-    static let pullOutLead = 0.8
+    static let pullOutLead = 0.65
     /// From when coins stop marking the way so often, and from when they line the harder way.
     static let fewerTrailsTime = 60.0, temptTime = 90.0, lateTrailChance = 0.3, temptChance = 0.6
 
@@ -64,7 +64,7 @@ extension RailwayRunners {
     /// Between the hurdles and gates in a squeeze (a jump lasts 0.5 s, a roll 0.55 s).
     static let squeezeTime = (easy: 0.9, hard: 0.72)
     /// An oncoming train's own speed, as a share of the run's.
-    static let oncomingShare = 0.35
+    static let oncomingShare = 0.7
     /// A roof run: its first train, the rest, the gap to a next train ahead or diagonally across (jump it), and how
     /// long a next train alongside overlaps the one underfoot (step across).
     static let firstRoof = 1.2...1.5, roofLength = 1.1...1.35, roofGap = 0.1...0.16, roofOverlap = 0.3...0.42
@@ -179,11 +179,12 @@ extension RailwayRunners {
         }
 
         /// A train that drives at the player and is met at `t`, having set off when it was `startsAt` away. It takes as
-        /// long to pass as a parked one of `length` would, but never starts out past `t` + `within`: what it drives over
-        /// has to be clear.
+        /// long to pass as a parked one of `length` would, but whatever it drives over from `t` + `within` on is out of
+        /// sight while it does.
         private mutating func movingTrain(_ lane: Int, _ t: Double, length: Double, within: Double, startsAt: Double) {
             let approach = speed * oncomingShare, comes = approach * startsAt / (speed + approach)
-            let depth = min(length * (speed + approach), speed * within - comes)
+            let clear = speed * within - comes, hidden = max(0, startsAt + clear - farZ) * oncomingShare
+            let depth = min(length * (speed + approach), clear + hidden)
             obstacles.append(Obstacle(lane: lane, z: z(t) + comes, depth: depth, kind: .train, approach: approach, startsAt: startsAt))
         }
 
