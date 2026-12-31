@@ -17,6 +17,8 @@ Get it from [contextwindow.arjit.me](https://contextwindow.arjit.me), or downloa
 
 Requires macOS 14 or later, on Apple silicon or Intel. Context Window checks for updates once a day and asks before installing one.
 
+If Context Window helps you stay in context, starring the repo helps other people find it.
+
 ## How it works
 
 - Works with **Claude Desktop**, **Codex Desktop** and the **Antigravity** desktop app, for local and cloud (remote) conversations.
