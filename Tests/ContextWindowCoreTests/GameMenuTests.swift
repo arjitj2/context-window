@@ -57,49 +57,68 @@ import Testing
 }
 
 @Test func menuStartsOnTheCurrentGame() {
-    let menu = GameMenu(count: 12, current: 7)
+    let menu = GameMenu(columns: [6, 6, 4], current: 7)
     #expect(menu.highlighted == 7)
-    #expect(menu.rows == 4)
+    #expect(menu.count == 16)
+    #expect(menu.rows == 6)
 }
 
-@Test func menuLeftRightAndTabWrapThroughTheWholeList() {
-    var menu = GameMenu(count: 12, current: 11)
-    menu.move(.right)
-    #expect(menu.highlighted == 0)
-    menu.move(.left)
-    #expect(menu.highlighted == 11)
+@Test func menuPositionsRunDownEachColumnInOrder() {
+    let menu = GameMenu(columns: [6, 6, 4], current: 0)
+    #expect(menu.position(of: 0) == (0, 0))
+    #expect(menu.position(of: 5) == (0, 5))
+    #expect(menu.position(of: 6) == (1, 0))
+    #expect(menu.position(of: 15) == (2, 3))
+}
+
+@Test func menuTabWrapsThroughTheWholeList() {
+    var menu = GameMenu(columns: [6, 6, 4], current: 5)
+    menu.move(.next)
+    #expect(menu.highlighted == 6)   // on to the next category
+    menu.move(.previous)
+    #expect(menu.highlighted == 5)
+    menu.highlight(15)
     menu.move(.next)
     #expect(menu.highlighted == 0)
     menu.move(.previous)
+    #expect(menu.highlighted == 15)
+}
+
+@Test func menuUpDownWrapWithinTheCategory() {
+    var menu = GameMenu(columns: [6, 6, 4], current: 11)
+    menu.move(.down)
+    #expect(menu.highlighted == 6)
+    menu.move(.up)
     #expect(menu.highlighted == 11)
+    menu.highlight(12)
+    menu.move(.up)
+    #expect(menu.highlighted == 15)
+    menu.move(.down)
+    #expect(menu.highlighted == 12)
 }
 
-@Test func menuUpDownStayInTheColumn() {
-    var menu = GameMenu(count: 12, current: 1)
-    menu.move(.down)
-    #expect(menu.highlighted == 4)
-    menu.move(.down); menu.move(.down)
-    #expect(menu.highlighted == 10)
-    menu.move(.down)
+@Test func menuLeftRightGoToTheCategoryBesideOnTheSameRow() {
+    var menu = GameMenu(columns: [6, 6, 4], current: 1)
+    menu.move(.right)
+    #expect(menu.highlighted == 7)
+    menu.move(.right)
+    #expect(menu.highlighted == 13)
+    menu.move(.right)
     #expect(menu.highlighted == 1)
-    menu.move(.up)
-    #expect(menu.highlighted == 10)
+    menu.move(.left)
+    #expect(menu.highlighted == 13)
 }
 
-@Test func menuUpDownWithAShortLastRow() {
-    // 11 games: the last row has two (9, 10); column 2 ends at 8.
-    var menu = GameMenu(count: 11, current: 2)
-    menu.move(.up)
-    #expect(menu.highlighted == 8)
-    menu.move(.down)
-    #expect(menu.highlighted == 2)
-    var first = GameMenu(count: 11, current: 0)
-    first.move(.up)
-    #expect(first.highlighted == 9)
+@Test func menuLeftRightIntoAShorterCategoryLandsOnItsLastGame() {
+    var menu = GameMenu(columns: [6, 6, 4], current: 11)
+    menu.move(.right)
+    #expect(menu.highlighted == 15)
+    menu.move(.left)
+    #expect(menu.highlighted == 9)
 }
 
 @Test func menuHighlightIgnoresOutOfRange() {
-    var menu = GameMenu(count: 5, current: 0)
+    var menu = GameMenu(columns: [3, 2], current: 0)
     menu.highlight(3)
     #expect(menu.highlighted == 3)
     menu.highlight(9)
