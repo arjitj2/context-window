@@ -1,8 +1,9 @@
 /// Run down three train tracks, seen from behind: ←/→ change track, Space or ↑ jumps, ↓ rolls, and coins add to
-/// the score. Trains fill a track and can't be jumped; hurdles can. Every row of obstacles leaves at least one track
-/// without a train, and rows are always far enough apart to change tracks between them. Once the run is up to speed,
-/// overhead gates come that you roll under, and roof runs: a ramp up onto a chain of trains you can stay on top of,
-/// with coins along the roofs, while the ground under them gets busier.
+/// the score. Trains fill a track and can't be jumped; hurdles can; gates you roll under. A ramp leads up onto a
+/// train's roof, and roofs can be run along and hopped between. Oncoming trains drive toward the player.
+///
+/// What's on the track comes in short set pieces, each built around the moves it asks for: see
+/// `RailwayRunnersTrack.swift`.
 ///
 /// The world is a flat track with depth `z` (0 at the player, growing away from them) drawn in perspective
 /// toward a vanishing point near the top of the game area.
@@ -25,6 +26,10 @@ public struct RailwayRunners: MiniGame {
         var ramp = false
         /// A train in a roof run: the run's number (1, 2, …); 0 for everything else.
         var chain = 0
+        /// Height of what it stands on: 0 on the track, `trainH` on a roof.
+        var base = 0.0
+        /// An oncoming train: how fast it drives toward the player (depth per second), on top of the run's own speed.
+        var approach = 0.0
 
         var width: Double {
             switch kind {
@@ -38,8 +43,8 @@ public struct RailwayRunners: MiniGame {
         /// whole side (anything lower than a step below its roof).
         var blocks: Range<Double> {
             switch kind {
-            case .hurdle: 0..<RailwayRunners.hurdleH
-            case .gate: RailwayRunners.gateBottom..<RailwayRunners.gateTop
+            case .hurdle: base..<(base + RailwayRunners.hurdleH)
+            case .gate: (base + RailwayRunners.gateBottom)..<(base + RailwayRunners.gateTop)
             case .train: 0..<(RailwayRunners.trainH - RailwayRunners.step)
             }
         }
@@ -56,6 +61,8 @@ public struct RailwayRunners: MiniGame {
     static let trainW = 46.0, trainH = 44.0
     /// The lit edge along the top of a train's front, and the dark edge across the far end of its roof.
     static let frontLip = 3.0, roofEdge = 3.0
+    /// An oncoming train's lamps, and how far ahead of it the track is lit, in strips.
+    static let lampSize = 10.0, beamLength = 150.0, beamSpacing = 22.0
     /// A ramp rises from the track to a train's roof over this much depth.
     static let rampLength = 100.0
     /// The player walks up anything this much higher than their feet (a ramp, a roof met from a ramp);
@@ -69,28 +76,10 @@ public struct RailwayRunners: MiniGame {
     static let laneSpeed = 500.0
     /// Depth units per second; the cap is reached after 22.5 s.
     static let startSpeed = 190.0, acceleration = 8.0, maxSpeed = 370.0
-    /// Seconds between rows of obstacles at the current speed: from 1.3–1.7 s at the start down to 0.85–1.1 s.
-    static let startGap = 1.3...1.7, endGap = 0.85...1.1
-    /// Every track is clear of trains for at least this long (s) before the next row, to change tracks in.
-    static let clearTime = 0.42
-    /// Seconds to reach the hardest mix of rows and the tightest gaps.
-    static let rampTime = 25.0
-    /// From this many seconds in, rows can have gates and roof runs come.
-    static let extrasTime = 8.0
-    static let gateChance = 0.4
-    /// After a row (never after another roof run), the chance the next thing is a roof run.
-    static let roofRunChance = 0.3
-    /// A roof run, in seconds of running at the speed it's made at: the first train (the one with the ramp) is
-    /// `firstRoof` long and the next two to four `roofLength`. Each one is either in the same lane after a gap you
-    /// jump (`roofGap`; a jump lasts 0.5 s), or, from a side lane, in the middle one starting `roofOverlap` before
-    /// the last one ends, so you step across while both are under you.
-    static let firstRoof = 1.1...1.5, roofLength = 0.9...1.4, roofGap = 0.12...0.22, roofOverlap = 0.35...0.55
     /// Coins: a square `coinSize` wide, every `coinSpacing` in depth, floating `coinLift` above what's under them.
     static let coinSize = 7.0, coinSpacing = 26.0, coinLift = 6.0
     /// Points a coin adds to the score.
     static let coinValue = 5
-    /// The chance a row has a short trail of coins on the track, in a lane it leaves free.
-    static let groundCoinChance = 0.3
 
     // Perspective: scale(z) = focal / (focal + z), toward a vanishing point at (vanishX, horizonY).
     static let focal = 200.0, farZ = 640.0, vanishX = GameWorld.width / 2, horizonY = 128.0, baseY = 10.0
@@ -100,61 +89,49 @@ public struct RailwayRunners: MiniGame {
     public private(set) var isOver = false
     public var score: Int { Int(distance / 10) + coins * Self.coinValue }
 
-    /// The track the player is on or moving to (0 left, 1 middle, 2 right).
-    private(set) var lane = 1
-    /// Sideways position, 0 at the middle track's center.
-    private(set) var x = 0.0
-    /// Height of the player's feet above the track.
-    private(set) var y = 0.0
-    var vy = 0.0
-    /// Seconds of roll left; 0 when not rolling.
-    private(set) var rolling = 0.0
-    /// ↓ was pressed in the air: roll on landing.
-    private var rollOnLanding = false
+    private(set) var body = Body()
+    var lane: Int { body.lane }
+    var x: Double { body.x }
+    var y: Double { body.y }
+    var vy: Double { body.vy }
+    var isRolling: Bool { body.isRolling }
+    var height: Double { body.height }
+    var width: Double { body.width }
+
     var obstacles: [Obstacle] = []
     struct Coin: Equatable {
-        var lane: Int
+        /// Sideways position of its middle: on a track, or between two where a trail crosses over.
+        var x: Double
         var z: Double
         /// Height of the coin's bottom above the track.
         var y: Double
+
+        init(x: Double, z: Double, y: Double) {
+            self.x = x
+            self.z = z
+            self.y = y
+        }
+
+        init(lane: Int, z: Double, y: Double) {
+            self.init(x: RailwayRunners.laneX(lane), z: z, y: y)
+        }
     }
     var coinsAhead: [Coin] = []
     /// Coins picked up this run.
     private(set) var coins = 0
-    /// Roof runs made so far, to number the next one.
-    private var roofRuns = 0
-    private var lastWasRoofRun = false
     private(set) var speed = startSpeed
     private(set) var time = 0.0
-    private var distance = 0.0
-    /// Depth of the most recent row's near end, moving toward the player with the rest of the world.
-    private var lastRowZ: Double
-    /// Depth from the most recent row to the next one, picked before that row is made so its trains can end in time.
-    private var nextGap: Double
-    private var rng: SplitMix64
+    private(set) var distance = 0.0
+    var track: Track
     private let seed: UInt64
 
     public init(seed: UInt64) {
         self.seed = seed
-        rng = SplitMix64(seed: seed)
-        lastRowZ = 300
-        nextGap = 0
-        nextGap = pickGap()
-        spawnRow(at: lastRowZ, gapAhead: nextGap)
+        track = Track(seed: seed)
         fill()
     }
 
     static func laneX(_ lane: Int) -> Double { Double(lane - 1) * laneWidth }
-
-    var isRolling: Bool { rolling > 0 }
-    var height: Double { isRolling ? Self.rollH : Self.playerH }
-    var width: Double { isRolling ? Self.rollW : Self.playerW }
-
-    /// Standing on the track, a ramp or a roof (not rising or falling).
-    var isOnSurface: Bool { y <= surface + 0.001 && vy <= 0 }
-
-    /// How far into the ramp the run is, 0...1.
-    var difficulty: Double { min(time / Self.rampTime, 1) }
 
     public mutating func press() {
         if isOver { self = RailwayRunners(seed: seed &+ 1) }
@@ -168,225 +145,142 @@ public struct RailwayRunners: MiniGame {
     /// ←/→ move one track (also in the air or on a roof), ↑ jumps, ↓ rolls (or, in the air, drops into a roll).
     public mutating func arrow(_ key: ArrowKey) {
         guard isStarted, !isOver else { return }
-        switch key {
-        case .left: lane = max(lane - 1, 0)
-        case .right: lane = min(lane + 1, Self.lanes - 1)
-        case .up: jump()
-        case .down:
-            if isOnSurface {
-                rolling = Self.rollTime
-            } else {
-                vy = min(vy, -Self.slamVelocity)
-                rollOnLanding = true
-            }
-        }
+        body.act(key, among: obstacles)
     }
 
-    private mutating func jump() {
-        guard isOnSurface else { return }
-        vy = Self.jumpVelocity
-        rolling = 0
-        rollOnLanding = false
-    }
+    private mutating func jump() { body.act(.up, among: obstacles) }
 
     public mutating func step(dt: Double) {
         guard isStarted, !isOver else { return }
         let dt = min(dt, maxStep)
         time += dt
         speed = min(Self.startSpeed + Self.acceleration * time, Self.maxSpeed)
-        rolling = max(0, rolling - dt)
-
-        let target = Self.laneX(lane)
-        let move = Self.laneSpeed * dt
-        x = abs(target - x) <= move ? target : x + (target > x ? move : -move)
 
         let travel = speed * dt
         distance += travel
-        lastRowZ -= travel
-        for i in obstacles.indices { obstacles[i].z -= travel }
+        track.nextZ -= travel
+        for i in obstacles.indices { obstacles[i].z -= travel + obstacles[i].approach * dt }
         obstacles.removeAll { $0.z + $0.depth < -60 }
         for i in coinsAhead.indices { coinsAhead[i].z -= travel }
         coinsAhead.removeAll { $0.z < -20 }
         fill()
 
-        // A ramp under the player lifts them (also stepping onto it from the side); a roof up to a step higher
-        // than their feet is walked onto. Otherwise fall when the ground drops away, and land.
-        let (floor, onRamp) = underfoot
-        if y < floor, onRamp || floor - y <= Self.step + 0.001 {
-            y = floor
-            vy = max(vy, 0)
-        }
-        if y > floor || vy > 0 {
-            vy -= Self.gravity * dt
-            y += vy * dt
-            if y <= floor {
-                y = floor
-                vy = 0
-                if rollOnLanding {
-                    rolling = Self.rollTime
-                    rollOnLanding = false
-                }
-            }
-        }
+        body.move(dt: dt, among: obstacles)
 
         let before = coinsAhead.count
-        coinsAhead.removeAll(where: touches)
+        coinsAhead.removeAll { body.touches($0) }
         coins += before - coinsAhead.count
 
-        if obstacles.contains(where: hits) { isOver = true }
-    }
-
-    /// Whether the player is touching coin `c` (it's picked up).
-    func touches(_ c: Coin) -> Bool {
-        abs(c.z - Self.playerDepth / 2) < (Self.coinSize + Self.playerDepth) / 2
-            && abs(x - Self.laneX(c.lane)) < (width + Self.coinSize) / 2
-            && y < c.y + Self.coinSize && y + height > c.y
+        if body.hitsAny(of: obstacles) { isOver = true }
     }
 
     /// Height of what the player stands on: the track, a ramp or a train roof under the middle of their feet.
-    var surface: Double { underfoot.height }
+    var surface: Double { body.underfoot(among: obstacles).height }
+    var isOnSurface: Bool { body.isOnSurface(among: obstacles) }
 
-    /// The surface under the middle of the player's feet, and whether it's a ramp (which always lifts them).
-    private var underfoot: (height: Double, onRamp: Bool) {
-        let mid = Self.playerDepth / 2
-        var top = 0.0, ramp = false
-        for o in obstacles where o.kind == .train && abs(x - Self.laneX(o.lane)) < Self.trainW / 2 {
-            if o.z <= mid, mid <= o.z + o.depth {
-                if Self.trainH >= top { top = Self.trainH; ramp = false }
-            } else if o.ramp, o.z - Self.rampLength <= mid, mid < o.z {
-                let h = Self.trainH * (1 - (o.z - mid) / Self.rampLength)
-                if h > top { top = h; ramp = true }
-            }
-        }
-        return (top, ramp)
-    }
+    // MARK: The player
 
-    /// Whether the player is touching `o` right now.
-    func hits(_ o: Obstacle) -> Bool {
-        o.z < Self.playerDepth && o.z + o.depth > 0
-            && abs(x - Self.laneX(o.lane)) < (width + o.width) / 2
-            && y < o.blocks.upperBound && y + height > o.blocks.lowerBound
-    }
+    /// The player's own movement. The autopilot moves copies of it along the same track to see what a plan leads to:
+    /// `ahead` seconds from now, at `speed`, with `obstacles` as they are now.
+    struct Body: Equatable {
+        /// The track the player is on or moving to (0 left, 1 middle, 2 right).
+        var lane = 1
+        /// Sideways position, 0 at the middle track's center.
+        var x = 0.0
+        /// Height of the player's feet above the track.
+        var y = 0.0
+        var vy = 0.0
+        /// Seconds of roll left; 0 when not rolling.
+        var rolling = 0.0
+        /// ↓ was pressed in the air: roll on landing.
+        var rollOnLanding = false
 
-    // MARK: Rows
+        var isRolling: Bool { rolling > 0 }
+        var height: Double { isRolling ? rollH : playerH }
+        var width: Double { isRolling ? rollW : playerW }
 
-    /// Adds rows (and, once the run is up to speed, roof runs) until they reach past the far end of the track.
-    private mutating func fill() {
-        while lastRowZ < Self.farZ + 120 {
-            lastRowZ += nextGap
-            let run = time >= Self.extrasTime && !lastWasRoofRun
-                && Double.random(in: 0..<1, using: &rng) < Self.roofRunChance
-            lastWasRoofRun = run
-            // A roof run's ramp starts where the row would have; the next row comes a gap after its last train.
-            if run { lastRowZ = spawnRoofRun(at: lastRowZ + Self.rampLength) }
-            nextGap = pickGap()
-            if !run { spawnRow(at: lastRowZ, gapAhead: nextGap) }
-        }
-    }
-
-    /// A roof run whose first train starts at depth `z`, its ramp in front of it: that train and two to four more
-    /// you can stay on top of (see `firstRoof`), with coins up the ramp and along every roof. The lanes beside the
-    /// trains get hurdles and gates. Trains in a run only ever step across into the middle lane, so a lane without
-    /// a train is always one lane change away on the ground. Returns the depth where the last train ends.
-    @discardableResult
-    mutating func spawnRoofRun(at z: Double) -> Double {
-        let s = speed
-        roofRuns += 1
-        var lane = Int.random(in: 0..<Self.lanes, using: &rng)
-        var chain = [Obstacle(lane: lane, z: z, depth: s * Double.random(in: Self.firstRoof, using: &rng),
-                              kind: .train, ramp: true, chain: roofRuns)]
-        for _ in 0..<Int.random(in: 2...4, using: &rng) {
-            let last = chain[chain.count - 1]
-            let end = last.z + last.depth
-            let start: Double
-            if lane != 1, Double.random(in: 0..<1, using: &rng) < 0.5 {
-                lane = 1
-                start = end - s * Double.random(in: Self.roofOverlap, using: &rng)
-            } else {
-                start = end + s * Double.random(in: Self.roofGap, using: &rng)
-            }
-            chain.append(Obstacle(lane: lane, z: start, depth: s * Double.random(in: Self.roofLength, using: &rng),
-                                  kind: .train, chain: roofRuns))
-        }
-        obstacles += chain
-
-        // Coins up the ramp, then along each roof.
-        let first = chain[0]
-        var c = first.z - Self.rampLength + 16
-        while c < first.z {
-            let h = Self.trainH * (1 - (first.z - c) / Self.rampLength)
-            coinsAhead.append(Coin(lane: first.lane, z: c, y: h + Self.coinLift))
-            c += Self.coinSpacing
-        }
-        for t in chain {
-            var c = t.z + 12
-            while c < t.z + t.depth - 10 {
-                coinsAhead.append(Coin(lane: t.lane, z: c, y: Self.trainH + Self.coinLift))
-                c += Self.coinSpacing
-            }
-        }
-
-        // The ground beside the run: a hurdle or a gate every half second or so, in a lane no train is near.
-        let end = chain.map { $0.z + $0.depth }.max() ?? z
-        var g = z + s * 0.4
-        while g < end - s * 0.2 {
-            let free = (0..<Self.lanes).filter { lane in
-                !chain.contains { t in
-                    t.lane == lane && t.z - (t.ramp ? Self.rampLength : 0) - 30 < g + Self.gateDepth
-                        && g < t.z + t.depth + 30
+        mutating func act(_ key: ArrowKey, among obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0) {
+            switch key {
+            case .left: lane = max(lane - 1, 0)
+            case .right: lane = min(lane + 1, lanes - 1)
+            case .up:
+                guard isOnSurface(among: obstacles, ahead: ahead, speed: speed) else { return }
+                vy = jumpVelocity
+                rolling = 0
+                rollOnLanding = false
+            case .down:
+                if isOnSurface(among: obstacles, ahead: ahead, speed: speed) {
+                    rolling = rollTime
+                } else {
+                    vy = min(vy, -slamVelocity)
+                    rollOnLanding = true
                 }
             }
-            if let lane = free.randomElement(using: &rng) {
-                let gate = Double.random(in: 0..<1, using: &rng) < 0.5
-                obstacles.append(Obstacle(lane: lane, z: g, depth: gate ? Self.gateDepth : Self.hurdleDepth,
-                                          kind: gate ? .gate : .hurdle))
-            }
-            g += s * Double.random(in: 0.45...0.7, using: &rng)
         }
-        return end
-    }
 
-    private mutating func pickGap() -> Double {
-        speed * Double.random(in: Self.gapRange(difficulty: difficulty), using: &rng)
-    }
+        mutating func move(dt: Double, among obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0) {
+            rolling = max(0, rolling - dt)
+            let target = laneX(lane)
+            let move = laneSpeed * dt
+            x = abs(target - x) <= move ? target : x + (target > x ? move : -move)
 
-    static func gapRange(difficulty d: Double) -> ClosedRange<Double> {
-        let lo = startGap.lowerBound + (endGap.lowerBound - startGap.lowerBound) * d
-        let hi = startGap.upperBound + (endGap.upperBound - startGap.upperBound) * d
-        return lo...hi
-    }
-
-    /// One row at depth `z`: one to three obstacles on different tracks, never more than two trains. Trains
-    /// end at least `clearTime` before the next row (`gapAhead` further on), so there's always time to change tracks.
-    private mutating func spawnRow(at z: Double, gapAhead gap: Double) {
-        let d = difficulty
-        let extras = time >= Self.extrasTime
-        let roll = Double.random(in: 0..<1, using: &rng)
-        let p1 = 0.55 - 0.35 * d, p3 = 0.08 + 0.27 * d
-        let count = roll < p1 ? 1 : roll < 1 - p3 ? 2 : 3
-        var lanes = Array(0..<Self.lanes)
-        lanes.shuffle(using: &rng)
-        let longest = gap - speed * Self.clearTime
-        var trains = 0
-        for lane in lanes.prefix(count) {
-            let wantsTrain = Double.random(in: 0..<1, using: &rng) < 0.55
-            if wantsTrain, trains < 2, longest >= 40 {
-                trains += 1
-                let depth = Double.random(in: min(40, longest)...longest, using: &rng)
-                obstacles.append(Obstacle(lane: lane, z: z, depth: depth, kind: .train))
-            } else if extras, Double.random(in: 0..<1, using: &rng) < Self.gateChance {
-                obstacles.append(Obstacle(lane: lane, z: z, depth: Self.gateDepth, kind: .gate))
-            } else {
-                obstacles.append(Obstacle(lane: lane, z: z, depth: Self.hurdleDepth, kind: .hurdle))
+            // A ramp under the player lifts them (also stepping onto it from the side); a roof up to a step higher
+            // than their feet is walked onto. Otherwise fall when the ground drops away, and land.
+            let (floor, onRamp) = underfoot(among: obstacles, ahead: ahead, speed: speed)
+            if y < floor, onRamp || floor - y <= step + 0.001 {
+                y = floor
+                vy = max(vy, 0)
+            }
+            if y > floor || vy > 0 {
+                vy -= gravity * dt
+                y += vy * dt
+                if y <= floor {
+                    y = floor
+                    vy = 0
+                    if rollOnLanding {
+                        rolling = rollTime
+                        rollOnLanding = false
+                    }
+                }
             }
         }
-        // Sometimes a short trail of coins on the track in a lane the row leaves free, between it and the next.
-        if count < Self.lanes, Double.random(in: 0..<1, using: &rng) < Self.groundCoinChance {
-            var c = z + gap * 0.3
-            while c < z + gap * 0.7 {
-                coinsAhead.append(Coin(lane: lanes[count], z: c, y: Self.coinLift))
-                c += Self.coinSpacing
+
+        /// Standing on the track, a ramp or a roof (not rising or falling).
+        func isOnSurface(among obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0) -> Bool {
+            vy <= 0 && y <= underfoot(among: obstacles, ahead: ahead, speed: speed).height + 0.001
+        }
+
+        /// The surface under the middle of the player's feet, and whether it's a ramp (which always lifts them).
+        func underfoot(among obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0) -> (height: Double, onRamp: Bool) {
+            let mid = playerDepth / 2
+            var top = 0.0, ramp = false
+            for o in obstacles where o.kind == .train && abs(x - laneX(o.lane)) < trainW / 2 {
+                let z = o.z - (speed + o.approach) * ahead
+                if z <= mid, mid <= z + o.depth {
+                    if trainH >= top { top = trainH; ramp = false }
+                } else if o.ramp, z - rampLength <= mid, mid < z {
+                    let h = trainH * (1 - (z - mid) / rampLength)
+                    if h > top { top = h; ramp = true }
+                }
             }
+            return (top, ramp)
+        }
+
+        /// Whether the player is touching any of `obstacles`, or is within `margin` (depth) of it.
+        func hitsAny(of obstacles: [Obstacle], ahead: Double = 0, speed: Double = 0, margin: Double = 0) -> Bool {
+            obstacles.contains { o in
+                let z = o.z - (speed + o.approach) * ahead
+                return z < playerDepth + margin && z + o.depth > -margin
+                    && abs(x - laneX(o.lane)) < (width + o.width) / 2
+                    && y < o.blocks.upperBound && y + height > o.blocks.lowerBound
+            }
+        }
+
+        /// Whether the player is touching coin `c` (it's picked up).
+        func touches(_ c: Coin, ahead: Double = 0, speed: Double = 0) -> Bool {
+            abs(c.z - speed * ahead - playerDepth / 2) < (coinSize + playerDepth) / 2
+                && abs(x - c.x) < (width + coinSize) / 2
+                && y < c.y + coinSize && y + height > c.y
         }
     }
 
@@ -422,7 +316,7 @@ public struct RailwayRunners: MiniGame {
             standing += Self.pieces(of: o)
         }
         for c in coinsAhead where c.z < Self.farZ {
-            standing.append((c.z, [Self.face(.pickup, x: Self.laneX(c.lane), z: c.z, w: Self.coinSize, h: Self.coinSize,
+            standing.append((c.z, [Self.face(.pickup, x: c.x, z: c.z, w: Self.coinSize, h: Self.coinSize,
                                              lift: c.y)]))
         }
         var player: [GameShape] = []
@@ -443,17 +337,17 @@ public struct RailwayRunners: MiniGame {
         case .hurdle:
             let z = o.z + o.depth / 2
             return [(z, [
-                face(.hazard, x: cx - hurdleW / 2 + 2, z: z, w: 4, h: hurdleH),
-                face(.hazard, x: cx + hurdleW / 2 - 2, z: z, w: 4, h: hurdleH),
-                face(.hazard, x: cx, z: z, w: hurdleW, h: 4, lift: hurdleH - 4),
+                face(.hazard, x: cx - hurdleW / 2 + 2, z: z, w: 4, h: hurdleH, lift: o.base),
+                face(.hazard, x: cx + hurdleW / 2 - 2, z: z, w: 4, h: hurdleH, lift: o.base),
+                face(.hazard, x: cx, z: z, w: hurdleW, h: 4, lift: o.base + hurdleH - 4),
             ])]
         case .gate:
             let z = o.z + o.depth / 2
             return [(z, [
-                face(.hazard, x: cx - gateW / 2 + 2, z: z, w: 4, h: gateTop),
-                face(.hazard, x: cx + gateW / 2 - 2, z: z, w: 4, h: gateTop),
-                face(.hazard, x: cx, z: z, w: gateW, h: gateTop - gateBottom, lift: gateBottom),
-                face(.ground, x: cx, z: z, w: gateW - 10, h: 4, lift: (gateBottom + gateTop) / 2 - 2),
+                face(.hazard, x: cx - gateW / 2 + 2, z: z, w: 4, h: gateTop, lift: o.base),
+                face(.hazard, x: cx + gateW / 2 - 2, z: z, w: 4, h: gateTop, lift: o.base),
+                face(.hazard, x: cx, z: z, w: gateW, h: gateTop - gateBottom, lift: o.base + gateBottom),
+                face(.ground, x: cx, z: z, w: gateW - 10, h: 4, lift: o.base + (gateBottom + gateTop) / 2 - 2),
             ])]
         case .train:
             var out: [(z: Double, shapes: [GameShape])] = []
@@ -476,6 +370,7 @@ public struct RailwayRunners: MiniGame {
                     face(.accent, x: cx - trainW / 2 + 7, z: near, w: 5, h: 4, lift: 6),
                     face(.accent, x: cx + trainW / 2 - 7, z: near, w: 5, h: 4, lift: 6),
                 ]))
+                if o.approach > 0 { out += headlights(of: o) }
             }
             if o.ramp {
                 // Back to front, so each lower slice covers the taller one behind it: a slope up to the roof.
@@ -490,5 +385,19 @@ public struct RailwayRunners: MiniGame {
             }
             return out
         }
+    }
+
+    /// An oncoming train's lights: two big lamps, and the track lit up ahead of it, in the color of things to avoid.
+    private static func headlights(of o: Obstacle) -> [(z: Double, shapes: [GameShape])] {
+        let cx = laneX(o.lane)
+        var out = [(z: o.z - 0.01, shapes: [-1.0, 1].map {
+            face(.pickup, x: cx + $0 * (trainW / 2 - 10), z: o.z, w: lampSize, h: lampSize, lift: 5)
+        })]
+        var z = o.z - beamSpacing / 2
+        while z > max(o.z - beamLength, -20) {
+            out.append((z, [face(.hazard, x: cx, z: z, w: trainW * 0.8, h: 2)]))
+            z -= beamSpacing
+        }
+        return out
     }
 }

@@ -37,7 +37,7 @@ Quick games, over within one wait:
 - **Orbit:** a dot circles a ring and Space reverses it. Dodge the obstacles that appear on it.
 - **Meter:** stop the sweeping needle inside the zone. Each hit makes the zone narrower.
 - **Flip:** run along the floor or the ceiling. Space flips gravity.
-- **Railway Runners:** run down three train tracks. ←/→ change lane to dodge trains, Space or ↑ jumps hurdles, ↓ rolls under gates, and ramps lead up onto runs of train roofs lined with coins.
+- **Railway Runners:** run down three train tracks. ←/→ change lane to dodge trains, Space or ↑ jumps hurdles, ↓ rolls under gates, and ramps lead up onto train roofs that zigzag and fork across the lanes. Watch for oncoming trains.
 - **Little Feathers:** a bird slides over rolling hills ahead of nightfall. Hold Space to dive down the slopes, let go on the way up to be thrown into the air, and land along a downslope for speed.
 - **Spiral Drop:** hold ←/→ to turn a tower of rings so the bouncing ball drops through the gaps. Orange ends the run; three falls in a row smash the next ring.
 - **Scribble Hop:** bounce up from platform to platform, holding ←/→ to steer and picking a side at each fork; the edges wrap around. Some platforms slide, crumble, vanish or burn away; shoot the bugs with Space (or land on them), dodge the holes, and springs throw you higher.

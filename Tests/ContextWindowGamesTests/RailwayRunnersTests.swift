@@ -161,39 +161,6 @@ private func emptyTrack(seed: UInt64 = 1) -> RailwayRunners {
     #expect(!Runner(seed: 1).usesArrows)
 }
 
-@Test(arguments: 1...10)
-func railwayRunnersEveryRowLeavesATrackWithoutATrain(seed: UInt64) {
-    var g = RailwayRunners(seed: seed)
-    g.press()
-    // Step a long run with the player lifted out of the way, checking every depth for a train-free track.
-    for _ in 0..<(60 * 50) {
-        g.step(dt: 1.0 / 60)
-        for z in stride(from: 0.0, to: RailwayRunners.farZ, by: 4) {
-            let covered = Set(g.obstacles.filter { $0.kind == .train && $0.z <= z && z <= $0.z + $0.depth }.map(\.lane))
-            #expect(covered.count < RailwayRunners.lanes)
-        }
-        g.obstacles.removeAll { $0.z < 30 }   // the player never meets anything
-    }
-}
-
-@Test(arguments: 1...10)
-func railwayRunnersTrainsEndWellBeforeTheNextRow(seed: UInt64) {
-    var g = RailwayRunners(seed: seed)
-    g.press()
-    for _ in 0..<(60 * 50) {
-        g.step(dt: 1.0 / 60)
-        // Where each thing starts: a roof run starts at its ramp. Trains in a roof run overlap on purpose (see
-        // the roof-run tests); every other train ends well before whatever comes next.
-        let rowStarts = Set(g.obstacles.map { $0.ramp ? $0.z - RailwayRunners.rampLength : $0.z }).sorted()
-        for train in g.obstacles where train.kind == .train && train.chain == 0 {
-            guard let next = rowStarts.first(where: { $0 > train.z + 0.001 }) else { continue }
-            // Speed grows a little between a row being made and it arriving, so allow for the cap.
-            #expect(next - (train.z + train.depth) >= RailwayRunners.clearTime * g.speed * 0.85)
-        }
-        g.obstacles.removeAll { $0.z < 30 }
-    }
-}
-
 @Test func railwayRunnersShapesStayInTheGameArea() {
     var g = RailwayRunners(seed: 3)
     g.press()
@@ -351,21 +318,43 @@ private func run(_ g: inout RailwayRunners, seconds: Double, keep: (RailwayRunne
     #expect(g.isOver)
 }
 
-@Test(arguments: 1...10)
-func railwayRunnersGatesAndRampsComeOnlyOnceUpToSpeed(seed: UInt64) {
-    var g = RailwayRunners(seed: seed)
-    g.press()
-    var early = false, late = false
-    for _ in 0..<(60 * 40) {
-        g.step(dt: 1.0 / 60)
-        // Only rows made after the start: the ones that spawn far away.
-        let fresh = g.obstacles.filter { $0.z > RailwayRunners.farZ }
-        let extra = fresh.contains { $0.kind == .gate || $0.ramp }
-        if g.time < RailwayRunners.extrasTime - 0.1 { early = early || extra } else { late = late || extra }
-        g.obstacles.removeAll { $0.z < 30 }
+@Test func railwayRunnersHurdleOnARoofNeedsAJump() {
+    let roof = RailwayRunners.Obstacle(lane: 1, z: RailwayRunners.rampLength + 10, depth: 600, kind: .train, ramp: true)
+    let hurdle = RailwayRunners.Obstacle(lane: 1, z: RailwayRunners.rampLength + 250, depth: RailwayRunners.hurdleDepth,
+                                         kind: .hurdle, base: RailwayRunners.trainH)
+    func play(jump: Bool, lane: Int = 1) -> RailwayRunners {
+        var g = emptyTrack()
+        g.obstacles = [roof, hurdle]
+        var jumped = !jump
+        for _ in 0..<130 where !g.isOver {
+            if !jumped, let h = g.obstacles.first(where: { $0.kind == .hurdle }), h.z < g.speed * 0.2 {
+                g.press()
+                jumped = true
+            }
+            g.step(dt: 1.0 / 60)
+            g.obstacles.removeAll { $0.depth != 600 && $0.base == 0 }
+        }
+        return g
     }
-    #expect(!early)
-    #expect(late)
+    #expect(play(jump: false).isOver)
+    #expect(!play(jump: true).isOver)
+
+    // On the ground under it, it's out of reach.
+    var below = emptyTrack()
+    below.obstacles = [RailwayRunners.Obstacle(lane: 1, z: 2, depth: 8, kind: .gate, base: RailwayRunners.trainH)]
+    below.step(dt: 0.001)
+    #expect(!below.isOver)
+}
+
+@Test func railwayRunnersOncomingTrainClosesInFaster() {
+    var g = emptyTrack()
+    g.obstacles = [RailwayRunners.Obstacle(lane: 0, z: 500, depth: 100, kind: .train),
+                   RailwayRunners.Obstacle(lane: 2, z: 500, depth: 100, kind: .train, approach: 100)]
+    advance(&g, seconds: 0.5)
+    let parked = g.obstacles.first { $0.lane == 0 && $0.depth == 100 }!, oncoming = g.obstacles.first { $0.approach > 0 }!
+    #expect(abs(parked.z - oncoming.z - 50) < 2)
+    // Its lamps show before anything else tells it apart.
+    #expect(g.shapes().contains { $0.kind == .pickup })
 }
 
 @Test func railwayRunnersStartsFasterAndReachesTopSpeedSooner() {
@@ -375,107 +364,228 @@ func railwayRunnersGatesAndRampsComeOnlyOnceUpToSpeed(seed: UInt64) {
     #expect(g.speed == RailwayRunners.maxSpeed)
 }
 
-// MARK: Roof runs and coins
+// MARK: Set pieces
 
-/// A fresh run at full speed with nothing on the track but one roof run starting `z` ahead.
-private func roofRun(seed: UInt64, at z: Double = 200) -> (RailwayRunners, [RailwayRunners.Obstacle]) {
+/// A fresh run at full speed with nothing on the track but `piece`, starting `z` ahead.
+private func laid(_ piece: RailwayRunners.Piece, seed: UInt64, at z: Double = 250) -> RailwayRunners {
     var g = RailwayRunners(seed: seed)
     g.press()
     for _ in 0..<(60 * 30) { g.step(dt: 1.0 / 60); g.obstacles = []; g.coinsAhead = [] }
-    g.spawnRoofRun(at: z)
-    let chain = g.obstacles.filter { $0.chain > 0 }.sorted { $0.z < $1.z }
-    return (g, chain)
+    g.track.nextZ = z
+    g.lay(piece)
+    return g
 }
 
-@Test(arguments: 1...40)
-func railwayRunnersRoofRunsHangTogether(seed: UInt64) {
-    let (g, chain) = roofRun(seed: seed)
-    #expect(chain.count >= 3 && chain.count <= 5)
-    #expect(chain[0].ramp)
-    #expect(chain.dropFirst().allSatisfy { !$0.ramp })
-    for (a, b) in zip(chain, chain.dropFirst()) {
-        let end = a.z + a.depth
-        if b.lane == a.lane {
-            // A gap you jump: a jump lasts 0.5 s.
-            #expect(b.z > end)
-            #expect(b.z - end <= RailwayRunners.roofGap.upperBound * g.speed + 0.001)
-        } else {
-            // Stepping across into the middle while both are under you.
-            #expect(b.lane == 1 && abs(a.lane - b.lane) == 1)
-            #expect(end - b.z >= RailwayRunners.roofOverlap.lowerBound * g.speed - 0.001)
-            #expect(b.z > a.z)
-        }
-    }
-    // Every roof has coins, and the ground beside the run has hurdles and gates but no trains.
-    for t in chain {
-        #expect(g.coinsAhead.contains { $0.lane == t.lane && t.z <= $0.z && $0.z <= t.z + t.depth })
-    }
-    #expect(g.obstacles.filter { $0.chain == 0 }.allSatisfy { $0.kind != .train })
-    #expect(g.obstacles.contains { $0.chain == 0 })
+/// When each train is met and passed (s) by a player running at `g`'s speed: an oncoming one is met sooner than
+/// it stands, and passes faster.
+private func trains(_ g: RailwayRunners) -> [(lane: Int, from: Double, to: Double, ramp: Bool)] {
+    g.obstacles.filter { $0.kind == .train }.map {
+        let v = g.speed + $0.approach
+        return ($0.lane, $0.z / v, ($0.z + $0.depth) / v, $0.ramp)
+    }.sorted { $0.from < $1.from }
 }
 
-/// Rides a roof run: lines up with the ramp, steps across where the next train overlaps, and jumps where the
-/// next one is in the same lane after a gap. Only the run's trains are kept on the track.
-private func ride(_ g: inout RailwayRunners, chain: [RailwayRunners.Obstacle]) -> (roofTime: Double, fell: Bool) {
-    let id = chain[0].chain
-    while g.lane != chain[0].lane { g.arrow(g.lane < chain[0].lane ? .right : .left) }
-    var roof = 0.0, fell = false, wasUp = false
-    let dt = 1.0 / 60
-    while !g.isOver, g.obstacles.contains(where: { $0.chain == id && $0.z + $0.depth > -10 }) {
-        g.obstacles.removeAll { $0.chain != id }
-        let trains = g.obstacles.sorted { $0.z < $1.z }
-        let mid = RailwayRunners.playerDepth / 2
-        if g.y >= RailwayRunners.trainH - 0.01, g.isOnSurface,
-           let here = trains.first(where: { $0.lane == g.lane && $0.z <= mid && mid <= $0.z + $0.depth }) {
-            let next = trains.first { $0.z > here.z }
-            if let next, next.lane != here.lane, next.z <= mid {
-                g.arrow(next.lane > g.lane ? .right : .left)
-            } else if let next, next.lane == here.lane, here.z + here.depth - mid < g.speed * 0.06 {
-                g.press()
+/// The time it takes to cross into the next lane, with some to spare.
+private let crossing = 0.28
+
+@Test(arguments: RailwayRunners.Piece.allCases, 1...25)
+func railwayRunnersGroundNeverDeadEnds(piece: RailwayRunners.Piece, seed: UInt64) {
+    let all = trains(laid(piece, seed: seed))
+    for t in all where !t.ramp {
+        // How long this lane is open before the train, and whether a lane beside it is open for long enough of that.
+        let opened = all.filter { $0.lane == t.lane && $0.from < t.from }.map(\.to).max() ?? 0
+        guard t.from - opened > crossing else { continue }   // a gap to jump between two roofs
+        let ways = [t.lane - 1, t.lane + 1].filter { (0..<RailwayRunners.lanes).contains($0) }
+        let open = ways.contains { way in
+            var free = 0.0, longest = 0.0
+            for at in stride(from: opened, to: t.from, by: 0.01) {
+                free = all.contains { $0.lane == way && $0.from <= at && at <= $0.to } ? 0 : free + 0.01
+                longest = max(longest, free)
             }
+            return longest >= crossing
         }
-        g.step(dt: dt)
-        let up = g.y > 1
-        if g.y >= RailwayRunners.trainH - 0.01 { roof += dt }
-        // Coming down to the track before the last train is behind means the ride fell off.
-        if wasUp, !up, g.obstacles.contains(where: { $0.chain == id && $0.z > RailwayRunners.playerDepth }) { fell = true }
-        wasUp = wasUp || up
+        #expect(open, "\(piece) \(seed): lane \(t.lane) shuts at \(t.from)")
     }
-    return (roof, fell || g.isOver)
 }
 
-@Test(arguments: 1...40)
-func railwayRunnersRoofRunsCanBeRiddenEndToEnd(seed: UInt64) {
-    var (g, chain) = roofRun(seed: seed)
-    let coinsBefore = g.coins
-    let total = chain.map { $0.z + $0.depth }.max()! - chain[0].z
-    let (roof, fell) = ride(&g, chain: chain)
-    #expect(!fell)
-    #expect(!g.isOver)
-    // Most of the run is spent up on the roofs (the rest is in the air between them).
-    #expect(roof >= 0.7 * total / g.speed)
-    #expect(roof >= 2.5)
-    // Off the end of the last roof and back down on the track.
-    for _ in 0..<30 { g.step(dt: 1.0 / 60); g.obstacles = [] }
-    #expect(g.y == 0)
-    #expect(g.coins - coinsBefore >= 15)
+@Test(arguments: 1...25)
+func railwayRunnersSlalomOpensADifferentLaneEveryTime(seed: UInt64) {
+    let g = laid(.slalom, seed: seed)
+    let walls = Dictionary(grouping: g.obstacles, by: \.z).sorted { $0.key < $1.key }.map { Set($0.value.map(\.lane)) }
+    #expect((3...5).contains(walls.count))
+    for w in walls { #expect(w.count == 2) }
+    for (a, b) in zip(walls, walls.dropFirst()) { #expect(a != b) }
 }
 
-@Test(arguments: 1...10)
-func railwayRunnersRoofRunsComeOnceUpToSpeed(seed: UInt64) {
+@Test(arguments: 1...25)
+func railwayRunnersMixedLeavesNoLaneEmpty(seed: UInt64) {
+    let g = laid(.mixed, seed: seed)
+    let fronts = Set(g.obstacles.filter { $0.kind == .train }.map(\.z)).sorted()
+    #expect((2...3).contains(fronts.count))
+    for z in fronts {
+        let row = g.obstacles.filter { $0.z >= z && $0.z < z + g.speed * 0.4 }
+        #expect(Set(row.map(\.lane)) == [0, 1, 2])
+    }
+}
+
+@Test(arguments: 1...25)
+func railwayRunnersSqueezeNeedsAJumpAndARoll(seed: UInt64) {
+    let g = laid(.squeeze, seed: seed)
+    #expect(g.obstacles.contains { $0.kind == .hurdle })
+    #expect(g.obstacles.contains { $0.kind == .gate })
+    // None of them stand in a train.
+    for o in g.obstacles where o.kind != .train {
+        #expect(!g.obstacles.contains { $0.kind == .train && $0.lane == o.lane && $0.z < o.z + o.depth && o.z < $0.z + $0.depth })
+    }
+}
+
+@Test(arguments: 1...25)
+func railwayRunnersOncomingTrainsTakeTheLaneYoureIn(seed: UInt64) {
+    let g = laid(.oncoming, seed: seed)
+    #expect(g.obstacles.allSatisfy { $0.kind == .train && $0.approach > 0 })
+    let waves = Dictionary(grouping: g.obstacles, by: \.z).sorted { $0.key < $1.key }.map { Set($0.value.map(\.lane)) }
+    #expect((3...5).contains(waves.count))
+    // Every lane one wave left open is closed by the next.
+    for (a, b) in zip(waves, waves.dropFirst()) {
+        #expect(b.count < 3)
+        #expect(a.union(b) == [0, 1, 2])
+    }
+}
+
+@Test(arguments: 1...6)
+func railwayRunnersOncomingTrainsNeverDriveThroughAnything(seed: UInt64) {
     var g = RailwayRunners(seed: seed)
     g.press()
-    var early = false, runs = Set<Int>()
-    for _ in 0..<(60 * 60) {
+    var met = 0
+    for i in 0..<(60 * 80) {
         g.step(dt: 1.0 / 60)
-        for o in g.obstacles where o.chain > 0 {
-            runs.insert(o.chain)
-            if g.time < RailwayRunners.extrasTime - 0.1, o.z > RailwayRunners.farZ { early = true }
+        g.obstacles.removeAll { $0.z < 30 }   // the player never meets anything
+        guard i % 6 == 0 else { continue }
+        for o in g.obstacles where o.approach > 0 {
+            met += 1
+            #expect(!g.obstacles.contains { $0.approach == 0 && $0.lane == o.lane && $0.z < o.z + o.depth && o.z < $0.z + $0.depth })
+        }
+    }
+    #expect(met > 0)
+}
+
+@Test(arguments: 1...20)
+func railwayRunnersPiecesKeepChanging(seed: UInt64) {
+    var g = RailwayRunners(seed: seed)
+    g.press()
+    var firstOncoming = Double.infinity, firstExtra = Double.infinity
+    for _ in 0..<(60 * 80) {
+        g.step(dt: 1.0 / 60)
+        // When what's ahead will be met.
+        for o in g.obstacles {
+            let met = g.time + o.z / (g.speed + o.approach)
+            if o.approach > 0 { firstOncoming = min(firstOncoming, met) }
+            if o.ramp || o.kind == .gate { firstExtra = min(firstExtra, met) }
         }
         g.obstacles.removeAll { $0.z < 30 }
     }
-    #expect(!early)
-    #expect(runs.count >= 3)
+    let pieces = Array(g.track.laid.drop { $0 == .row })
+    #expect(!pieces.contains(.row))
+    #expect(Set(pieces).count == RailwayRunners.Piece.allCases.count - 1)
+    for (a, b) in zip(pieces, pieces.dropFirst()) { #expect(a != b) }
+    // A breather after every three or four.
+    for part in pieces.split(separator: .breather).dropLast() { #expect((3...4).contains(part.count)) }
+    // It starts plain: gates and ramps come later, oncoming trains later still.
+    #expect(firstExtra >= RailwayRunners.piecesTime - 1)
+    #expect(firstOncoming >= RailwayRunners.oncomingTime - 1)
+}
+
+@Test(arguments: 1...50)
+func railwayRunnersNoPieceTwiceInARow(seed: UInt64) {
+    var track = RailwayRunners.Track(seed: seed)
+    for i in 0..<200 {
+        track.nextZ = 700
+        track.layNext(time: 10 + Double(i) * 4, speed: RailwayRunners.maxSpeed)
+    }
+    // Not even with a breather between them.
+    let pieces = track.laid.filter { $0 != .breather }
+    for (a, b) in zip(pieces, pieces.dropFirst()) { #expect(a != b) }
+}
+
+@Test func railwayRunnersBreatherIsOnlyCoins() {
+    let g = laid(.breather, seed: 3)
+    #expect(g.obstacles.isEmpty)
+    // The trail swings from lane to lane.
+    #expect(Set(g.coinsAhead.map(\.x)).count >= 2)
+}
+
+// MARK: Roof runs and coins
+
+@Test(arguments: 1...60)
+func railwayRunnersRoofRunsZigzag(seed: UInt64) {
+    let g = laid(.roofs, seed: seed)
+    let chain = g.obstacles.filter { $0.chain > 0 }.sorted { $0.z < $1.z }
+    #expect(chain[0].ramp)
+    #expect(chain.allSatisfy { $0.kind == .train && $0.chain == chain[0].chain })
+    let s = g.speed
+    var sideways = 0
+    for t in chain.dropFirst() {
+        // Every train can be reached from one before it: across to it while alongside, or over a short gap.
+        let from = chain.filter { $0.z < t.z && abs($0.lane - t.lane) <= 1 }.max { $0.z + $0.depth < $1.z + $1.depth }!
+        let gap = (t.z - from.z - from.depth) / s
+        #expect(gap <= RailwayRunners.roofGap.upperBound + 0.001)
+        if from.lane == t.lane {
+            #expect(gap > 0)
+        } else {
+            sideways += 1
+            #expect(gap > 0 || -gap >= RailwayRunners.roofOverlap.lowerBound - 0.001)
+            // Straight on isn't a way out: nothing comes in the lane left behind until it's too far to jump.
+            if let ahead = chain.first(where: { $0.lane == from.lane && $0.z > from.z }) {
+                #expect((ahead.z - from.z - from.depth) / s >= RailwayRunners.roofBreak - 0.001)
+            }
+        }
+    }
+    #expect(sideways >= 2)
+    // Every roof has coins, and the ground beside the run has hurdles and gates but no trains.
+    for t in chain {
+        #expect(g.coinsAhead.contains {
+            $0.x == RailwayRunners.laneX(t.lane) && $0.y >= RailwayRunners.trainH && t.z <= $0.z && $0.z <= t.z + t.depth
+        })
+    }
+    #expect(g.obstacles.filter { $0.chain == 0 }.allSatisfy { $0.kind != .train })
+    #expect(g.obstacles.contains { $0.chain == 0 && $0.base == 0 })
+}
+
+@Test func railwayRunnersRoofsSometimesFork() {
+    var forks = 0
+    for seed in 1...40 as ClosedRange<UInt64> {
+        let g = laid(.roofs, seed: seed)
+        let sides = Dictionary(grouping: g.obstacles.filter { $0.chain > 0 }, by: \.z).values.filter { $0.count == 2 }
+        #expect(sides.count <= 1)
+        guard let fork = sides.first else { continue }
+        forks += 1
+        #expect(Set(fork.map(\.lane)) == [0, 2])
+        // The side with more coins is the one with something in the way.
+        func count(_ lane: Int) -> Int {
+            g.coinsAhead.filter { $0.x == RailwayRunners.laneX(lane) && fork[0].z <= $0.z && $0.z <= fork[0].z + fork[0].depth }.count
+        }
+        let busy = g.obstacles.first { $0.base > 0 && $0.lane != 1 && fork[0].z < $0.z && $0.z < fork[0].z + fork[0].depth }
+        #expect(busy != nil)
+        if let busy { #expect(count(busy.lane) > 2 * count(2 - busy.lane)) }
+    }
+    #expect((8...35).contains(forks))
+}
+
+@Test(arguments: 1...20)
+func railwayRunnersRoofRunsCanBeRiddenEndToEnd(seed: UInt64) {
+    var g = laid(.roofs, seed: seed)
+    let length = (g.obstacles.filter { $0.chain > 0 }.map { $0.z + $0.depth }.max()! - 250) / g.speed
+    let coinsBefore = g.coins
+    var up = 0.0
+    for _ in 0..<Int((length + 0.7) * 60) {
+        RailwayRunnersAutopilot.drive(&g)
+        g.step(dt: 1.0 / 60)
+        g.obstacles.removeAll { $0.chain == 0 && $0.z > RailwayRunners.farZ }
+        if g.y >= RailwayRunners.trainH - 0.01 { up += 1.0 / 60 }
+    }
+    #expect(!g.isOver)
+    #expect(up >= 0.7 * length)
+    #expect(g.coins - coinsBefore >= 25)
 }
 
 @Test func railwayRunnersCoinsAddToTheScore() {
