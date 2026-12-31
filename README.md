@@ -34,18 +34,21 @@ Quick games, over within one wait:
 
 - **Runner:** jump the obstacles as they speed up. Hold Space for a longer, floatier hang.
 - **Stacker:** drop sliding blocks onto a tower. Whatever hangs over gets trimmed off.
-- **Flap:** flap through the gaps.
 - **Cave:** hold Space to rise, let go to sink, through a tunnel that slowly narrows.
 - **Orbit:** a dot circles a ring and Space reverses it. Dodge the obstacles that appear on it.
 - **Meter:** stop the sweeping needle inside the zone. Each hit makes the zone narrower.
 - **Flip:** run along the floor or the ceiling. Space flips gravity.
+
+Pocket classics, the kind you'd play on your phone:
+
+- **Flap:** flap through the gaps.
 - **Railway Runners:** run down three train tracks. ←/→ change lane to dodge trains, Space or ↑ jumps hurdles, ↓ rolls under gates, and ramps lead up onto train roofs that zigzag and fork across the lanes. Watch for oncoming trains.
 - **Little Feathers:** a bird slides over rolling hills ahead of nightfall. Hold Space to dive down the slopes, let go on the way up to be thrown into the air, and land along a downslope for speed.
 - **Spiral Drop:** hold ←/→ to turn a tower of rings so the bouncing ball drops through the gaps. Orange ends the run; three falls in a row smash the next ring.
 - **Scribble Hop:** bounce up from platform to platform, holding ←/→ to steer and picking a side at each fork; the edges wrap around. Some platforms slide, crumble, vanish or burn away; shoot the bugs with Space (or land on them), dodge the holes, and springs throw you higher.
 - **Jaywalk Avenue:** hop across an endless street, one cell at a time. → or Space hops forward, ←/↑/↓ hop back, up and down, past cars, onto drifting logs and over rails before the train comes, while the view keeps pushing you along.
 
-Longer games, a few moves per wait, kept as you left them:
+Puzzles, a few moves per wait, kept as you left them:
 
 - **Sudoku** (easy, medium, hard): every puzzle has one solution and is made on your Mac, with hints when you're stuck.
 - **Minesweeper** (easy, medium, hard): no guessing needed; every board can be cleared by logic alone.
