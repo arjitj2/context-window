@@ -80,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             editConfig: { [weak self] in self?.editConfig() },
             showDebugLog: { [weak self] in self?.showDebugLog() },
             reportProblem: { [weak self] in self?.reportProblem() },
+            starOnGitHub: { NSWorkspace.shared.open(ProjectLinks.repository) },
             canCheckForUpdates: { [weak self] in self?.updater.canCheckForUpdates ?? false },
             checkForUpdates: { [weak self] in self?.updater.checkForUpdates() },
             automaticallyChecksForUpdates: { [weak self] in self?.updater.automaticallyChecksForUpdates ?? false },

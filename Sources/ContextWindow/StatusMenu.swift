@@ -2,7 +2,7 @@ import AppKit
 import ContextWindowCore
 
 /// Menu bar item: a count of ready conversations, a line on what the panel is doing and why, the pause items, Show a game, a Settings submenu, Report a
-/// problem, Quit. The icon dims while paused. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
+/// problem, Star on GitHub, Share Context Window, Quit. The icon dims while paused. Holding ⌥ while opening it adds the debug probes. Every state is re-read each time the menu opens.
 final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
         var pause: (Pause.Length) -> Void
@@ -27,6 +27,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var editConfig: () -> Void
         var showDebugLog: () -> Void
         var reportProblem: () -> Void
+        var starOnGitHub: () -> Void
         var canCheckForUpdates: () -> Bool
         var checkForUpdates: () -> Void
         var automaticallyChecksForUpdates: () -> Bool
@@ -39,6 +40,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let actions: Actions
     private var queue = ConversationQueue()
     private var pause = Pause()
+    /// Kept while its share sheet is up.
+    private var sharePicker: NSSharingServicePicker?
 
     init(actions: Actions) {
         self.actions = actions
@@ -115,6 +118,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         settings.submenu = settingsMenu()
         menu.addItem(settings)
         menu.addItem(entry("Report a problem…", #selector(reportProblem)))
+        menu.addItem(entry("Star on GitHub", #selector(starOnGitHub)))
+        menu.addItem(entry("Share Context Window", #selector(share)))
         if NSEvent.modifierFlags.contains(.option) {
             menu.addItem(.separator())
             menu.addItem(entry("Probe Claude (90 s, debug)", #selector(probeClaude)))
@@ -242,6 +247,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func editConfig() { actions.editConfig() }
     @objc private func showDebugLog() { actions.showDebugLog() }
     @objc private func reportProblem() { actions.reportProblem() }
+    @objc private func starOnGitHub() { actions.starOnGitHub() }
+    /// The macOS share sheet, hung from the menu bar icon, with a link to the site.
+    @objc private func share() {
+        // The next turn of the run loop, once the menu has finished closing.
+        DispatchQueue.main.async { [self] in
+            guard let button = item.button else { return }
+            let picker = NSSharingServicePicker(items: [ProjectLinks.site])
+            sharePicker = picker
+            picker.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+    }
     @objc private func checkForUpdates() { actions.checkForUpdates() }
     @objc private func toggleAutomaticUpdateChecks() { actions.toggleAutomaticUpdateChecks() }
     @objc private func probeClaude() { actions.probeClaude() }
