@@ -130,6 +130,8 @@ The menu bar icon is a small window outline with its bottom-right corner filled 
 - **Show a game now**
 - **Settings** ▸ (see [Settings](#settings))
 - **Report a problem…**: opens a new GitHub issue in your browser, filled in with the Context Window and macOS versions. Nothing from your Mac is attached; the issue says where `debug.log` is if you choose to add from it.
+- **Star on GitHub**: opens [the Context Window repository](https://github.com/arjitj2/context-window) in your browser. Context Window never asks for a star anywhere else.
+- **Share Context Window**: opens the macOS share sheet under the menu bar icon, with a link to `https://contextwindow.arjit.me`.
 - **Quit Context Window**
 
 Holding ⌥ while opening the menu adds **Probe Claude** and **Probe Codex** (90-second debug recordings of what Context Window reads from each app's window).
