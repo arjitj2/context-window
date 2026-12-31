@@ -37,9 +37,16 @@ final class GameView: NSView {
     var autopilot: ((inout any MiniGame) -> Void)?
     private var isPlaying: Bool { forcePlaying || window?.isKeyWindow == true }
 
-    /// The arcade games, then the board games (Sudoku, Minesweeper, Chess) at the end of the rotation.
-    private var games: [any MiniGame] = [Runner(seed: 1), Stacker(), Flap(seed: 1), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1),
-                                         RailwayRunners(seed: 1), LittleFeathers(seed: 1), SpiralDrop(seed: 1), ScribbleHop(seed: 1), JaywalkAvenue(seed: 1)]
+    /// The arcade games, by category in the list of games; the board games come after them in the rotation.
+    private static let quickGames: [any MiniGame] = [Runner(seed: 1), Stacker(), Cave(seed: 1), Orbit(seed: 1), Meter(seed: 1), Flip(seed: 1)]
+    private static let pocketClassics: [any MiniGame] = [Flap(seed: 1), RailwayRunners(seed: 1), LittleFeathers(seed: 1), SpiralDrop(seed: 1),
+                                                         ScribbleHop(seed: 1), JaywalkAvenue(seed: 1)]
+    private var games: [any MiniGame] = quickGames + pocketClassics
+    /// The list of games' columns: each category's name and how many games it has, in rotation order.
+    private var categories: [(name: String, count: Int)] {
+        [("Quick games", Self.quickGames.count), ("Pocket classics", Self.pocketClassics.count), ("Puzzles", boards.count)]
+            .filter { $0.count > 0 }
+    }
     /// The board games, in rotation order after the arcade games. They take the keyboard and mouse, have no run
     /// to pause (each keeps its board as you left it), and make the panel taller. Set by the app at init.
     private let boards: [PanelBoard]
@@ -203,11 +210,12 @@ final class GameView: NSView {
     /// the keyboard. Anywhere else, the mouse drags the panel.
     override func mouseDown(with event: NSEvent) {
         if let menu = gameList {
-            // A click on a game plays it; anywhere else closes the list.
+            // A click on a game plays it, one elsewhere on the card does nothing, and one outside it closes the list.
             let point = convert(event.locationInWindow, from: nil)
-            if let index = menuLayout(menu).cells.firstIndex(where: { $0.contains(point) }) {
+            let layout = menuLayout(menu)
+            if let index = layout.cells.firstIndex(where: { $0.contains(point) }) {
                 chooseFromMenu(index)
-            } else {
+            } else if !layout.card.contains(point) {
                 self.gameList = nil
             }
             needsDisplay = true
@@ -350,7 +358,7 @@ final class GameView: NSView {
 
     /// Demo stills (`--game-list`): the list of games open over the current game.
     func showGameList(highlighting title: String? = nil) {
-        var list = GameMenu(count: titles.count, current: current)
+        var list = GameMenu(columns: categories.map(\.count), current: current)
         if let title, let index = titles.firstIndex(of: title) { list.highlight(index) }
         gameList = list
         needsDisplay = true
@@ -364,7 +372,7 @@ final class GameView: NSView {
 
     private func openMenu() {
         guard mode == .game else { return }
-        gameList = GameMenu(count: titles.count, current: current)
+        gameList = GameMenu(columns: categories.map(\.count), current: current)
         needsDisplay = true
     }
 
@@ -388,40 +396,50 @@ final class GameView: NSView {
         switchGame(to: index)
     }
 
-    /// Where the list of games is drawn: a card over the game area, and one rect per game, in rotation order.
     /// How the list of games is set: name size, row height and the spacing around the dot and pill.
     struct MenuStyle {
         let fontSize: CGFloat, rowHeight: CGFloat, pad: CGFloat
-        let dot: CGFloat, dotGap: CGFloat, pillPad: CGFloat, pillHeight: CGFloat, columnGap: CGFloat
-        /// Where a name starts in its cell: after the pill's padding, the dot and the gap after it.
-        var textInset: CGFloat { pillPad + dot + dotGap }
+        let dot: CGFloat, dotGap: CGFloat, pillPad: CGFloat, pillHeight: CGFloat
+        /// Room between the pill and the column's edges.
+        let sideGap: CGFloat
+        /// The band across the top of the card with the categories' names.
+        let headingHeight: CGFloat, headingSize: CGFloat
+        /// Where a name starts in its cell: after the column's edge, the pill's padding, the dot and the gap after it.
+        var textInset: CGFloat { sideGap + pillPad + dot + dotGap }
     }
 
     /// The list's looks, roomiest first; it uses the first one that fits the game area both ways.
     private static let menuStyles = [
-        MenuStyle(fontSize: 12, rowHeight: 22, pad: 6, dot: 5, dotGap: 5, pillPad: 8, pillHeight: 19, columnGap: 2),
-        MenuStyle(fontSize: 11, rowHeight: 22, pad: 6, dot: 5, dotGap: 5, pillPad: 8, pillHeight: 19, columnGap: 2),
-        MenuStyle(fontSize: 11, rowHeight: 19, pad: 4, dot: 5, dotGap: 4, pillPad: 7, pillHeight: 17, columnGap: 1),
-        MenuStyle(fontSize: 10, rowHeight: 19, pad: 4, dot: 5, dotGap: 4, pillPad: 6, pillHeight: 16, columnGap: 0),
-        MenuStyle(fontSize: 10, rowHeight: 17, pad: 3, dot: 4, dotGap: 3, pillPad: 5, pillHeight: 15, columnGap: 0),
+        MenuStyle(fontSize: 12, rowHeight: 22, pad: 6, dot: 5, dotGap: 5, pillPad: 8, pillHeight: 19, sideGap: 5, headingHeight: 24, headingSize: 9.5),
+        MenuStyle(fontSize: 11, rowHeight: 20, pad: 5, dot: 5, dotGap: 4, pillPad: 7, pillHeight: 17, sideGap: 3, headingHeight: 22, headingSize: 9),
+        MenuStyle(fontSize: 11, rowHeight: 16, pad: 4, dot: 5, dotGap: 4, pillPad: 6, pillHeight: 15, sideGap: 4, headingHeight: 20, headingSize: 8.5),
+        MenuStyle(fontSize: 10, rowHeight: 16, pad: 4, dot: 4, dotGap: 3, pillPad: 5, pillHeight: 15, sideGap: 4, headingHeight: 20, headingSize: 8.5),
     ]
 
-    /// Where the list of games is drawn: a card over the game area, and one rect per game, in rotation order.
-    private func menuLayout(_ menu: GameMenu) -> (card: NSRect, cells: [NSRect], style: MenuStyle) {
+    private func headingText(_ name: String, _ style: MenuStyle) -> NSAttributedString {
+        var attributes = textAttributes(size: style.headingSize, weight: .semibold, color: .secondaryLabelColor)
+        attributes[.kern] = 0.6
+        return NSAttributedString(string: name.uppercased(), attributes: attributes)
+    }
+
+    /// Where the list of games is drawn: a card over the game area, a heading per category in a band across its
+    /// top, and one rect per game, in rotation order.
+    private func menuLayout(_ menu: GameMenu) -> (card: NSRect, headings: [NSRect], cells: [NSRect], style: MenuStyle) {
         let area = gameRect
-        // Each column is as wide as its longest name in bold (the highlighted look), after the dot's room.
+        // Each column is as wide as its heading or its longest name in bold (the highlighted look), after the
+        // dot's room.
         func columnWidths(_ style: MenuStyle) -> [CGFloat] {
             let bold = textAttributes(size: style.fontSize, weight: .bold, color: .labelColor)
-            var widths = [CGFloat](repeating: 0, count: GameMenu.columns)
+            var widths = categories.map { ceil(headingText($0.name, style).size().width) }
             for i in 0..<menu.count where i < titles.count {
-                let text = ceil((titles[i] as NSString).size(withAttributes: bold).width)
-                widths[i % GameMenu.columns] = max(widths[i % GameMenu.columns],
-                                                   style.textInset + text + style.pillPad + style.columnGap)
+                let column = menu.position(of: i).column
+                widths[column] = max(widths[column], ceil((titles[i] as NSString).size(withAttributes: bold).width))
             }
-            return widths
+            return widths.map { style.textInset + $0 + style.pillPad + style.sideGap }
         }
         func size(_ style: MenuStyle, _ widths: [CGFloat]) -> NSSize {
-            NSSize(width: widths.reduce(0, +) + 2 * style.pad, height: CGFloat(menu.rows) * style.rowHeight + 2 * style.pad)
+            NSSize(width: widths.reduce(0, +),
+                   height: style.headingHeight + CGFloat(menu.rows) * style.rowHeight + 2 * style.pad)
         }
         var style = Self.menuStyles[Self.menuStyles.count - 1]
         var widths = columnWidths(style)
@@ -434,12 +452,17 @@ final class GameView: NSView {
         let cardSize = size(style, widths)
         let card = NSRect(x: (area.midX - cardSize.width / 2).rounded(), y: (area.midY - cardSize.height / 2).rounded(),
                           width: cardSize.width, height: cardSize.height)
-        let cells = (0..<menu.count).map { i in
-            NSRect(x: card.minX + style.pad + lefts[i % GameMenu.columns],
-                   y: card.maxY - style.pad - CGFloat(i / GameMenu.columns + 1) * style.rowHeight,
-                   width: widths[i % GameMenu.columns], height: style.rowHeight)
+        let headings = widths.indices.map { column in
+            NSRect(x: card.minX + lefts[column], y: card.maxY - style.headingHeight,
+                   width: widths[column], height: style.headingHeight)
         }
-        return (card, cells, style)
+        let cells = (0..<menu.count).map { i in
+            let (column, row) = menu.position(of: i)
+            return NSRect(x: headings[column].minX,
+                          y: headings[column].minY - style.pad - CGFloat(row + 1) * style.rowHeight,
+                          width: widths[column], height: style.rowHeight)
+        }
+        return (card, headings, cells, style)
     }
 
     private func drawMenu(_ menu: GameMenu) {
@@ -447,6 +470,7 @@ final class GameView: NSView {
         NSColor(white: 0.09, alpha: 1).setFill()
         let card = NSBezierPath(roundedRect: layout.card, xRadius: 8, yRadius: 8)
         card.fill()
+        drawMenuHeadings(layout.headings, in: layout.card, clippedTo: card, style: layout.style)
         NSColor.white.withAlphaComponent(0.12).setStroke()
         card.lineWidth = 1
         card.stroke()
@@ -479,6 +503,27 @@ final class GameView: NSView {
             let font = attributes[.font] as? NSFont ?? .systemFont(ofSize: style.fontSize)
             let baseline = cell.midY - font.capHeight / 2
             title.draw(at: NSPoint(x: textX, y: baseline + font.descender), withAttributes: attributes)
+        }
+    }
+
+    /// The categories' names, in a lighter band across the top of the card with a line under it, and a line
+    /// between columns, so they read as headings and not as more games.
+    private func drawMenuHeadings(_ headings: [NSRect], in card: NSRect, clippedTo path: NSBezierPath, style: MenuStyle) {
+        guard let first = headings.first else { return }
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        NSColor.white.withAlphaComponent(0.09).setFill()
+        NSRect(x: card.minX, y: first.minY, width: card.width, height: first.height).fill()
+        NSColor.white.withAlphaComponent(0.12).setFill()
+        NSRect(x: card.minX, y: first.minY, width: card.width, height: 1).fill()
+        for heading in headings.dropFirst() {
+            NSRect(x: heading.minX.rounded(), y: card.minY, width: 1, height: card.height).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        for (heading, category) in zip(headings, categories) {
+            let text = headingText(category.name, style)
+            let size = text.size()
+            text.draw(at: NSPoint(x: heading.minX + style.textInset, y: heading.midY - size.height / 2))
         }
     }
 
