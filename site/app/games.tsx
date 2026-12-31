@@ -1,9 +1,9 @@
 import { GameClip } from "./game-clip";
 
 /* The games, as docs/behavior.md ("The games") in the app repo describes them. Each shows its board as the
-   panel draws it (public/games/): the quick games a short looping clip of the game playing itself, with its
-   first frame as the poster (scripts/render-game-clips.sh), the longer games a still
-   (scripts/render-game-stills.sh). */
+   panel draws it (public/games/): the quick games and pocket classics a short looping clip of the game
+   playing itself, with its first frame as the poster (scripts/render-game-clips.sh), the puzzles a
+   still (scripts/render-game-stills.sh). */
 
 type Game = { name: string; line: string; image: string; alt: string };
 
@@ -19,12 +19,6 @@ const quick: Game[] = [
     line: "Drop sliding blocks onto a tower. Whatever hangs over gets trimmed off.",
     image: "/games/stacker.png",
     alt: "Stacker: blocks sliding in and dropping onto a growing tower",
-  },
-  {
-    name: "Flap",
-    line: "Flap through the gaps. The ground and the pipes end the run; the top just stops you.",
-    image: "/games/flap.png",
-    alt: "Flap: the bird flapping through the gaps between pipes",
   },
   {
     name: "Cave",
@@ -49,6 +43,16 @@ const quick: Game[] = [
     line: "Run along the floor or the ceiling. Space flips gravity to miss what's coming.",
     image: "/games/flip.png",
     alt: "Flip: the player flipping between floor and ceiling past obstacles",
+  },
+];
+
+/* The games in the spirit of the ones people play on their phones. */
+const pocket: Game[] = [
+  {
+    name: "Flap",
+    line: "Flap through the gaps. The ground and the pipes end the run; the top just stops you.",
+    image: "/games/flap.png",
+    alt: "Flap: the bird flapping through the gaps between pipes",
   },
   {
     name: "Railway Runners",
@@ -82,7 +86,7 @@ const quick: Game[] = [
   },
 ];
 
-const longer: (Game & { detail: string })[] = [
+const puzzles: (Game & { detail: string })[] = [
   {
     name: "Sudoku",
     detail: "easy · medium · hard",
@@ -113,11 +117,26 @@ const longer: (Game & { detail: string })[] = [
   },
 ];
 
-/** A longer game's still: the board games are 560×500 at 2x. */
+/** A puzzle's still: the board games are 560×500 at 2x. */
 function Shot({ game, width, height }: { game: Game; width: number; height: number }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img className="game-shot" src={game.image} alt={game.alt} width={width} height={height} loading="lazy" />
+  );
+}
+
+/** Cards for games that show a looping clip. */
+function Clips({ games }: { games: Game[] }) {
+  return (
+    <ul className="game-grid game-grid-clips">
+      {games.map((g) => (
+        <li key={g.name} className="game">
+          <GameClip clip={g.image.replace(/\.png$/, ".mp4")} poster={g.image} label={g.alt} />
+          <h4>{g.name}</h4>
+          <p>{g.line}</p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -128,6 +147,13 @@ export function Games() {
         <h2 id="games-title">
           Sixteen small games, <em>one key away.</em>
         </h2>
+        <div className="games-tab">
+          <kbd className="tab-key">tab</kbd>
+          <p>
+            Tap Tab to switch games, or hold it to pick one from a list of all sixteen. A run you
+            leave stays paused where it was, and your best score in each is kept.
+          </p>
+        </div>
       </header>
 
       <div className="game-group">
@@ -135,31 +161,24 @@ export function Games() {
           <h3>Quick games</h3>
           <p>A key or two. A run lasts seconds.</p>
         </div>
-        <ul className="game-grid game-grid-quick">
-          {quick.map((g) => (
-            <li key={g.name} className="game">
-              <GameClip clip={g.image.replace(/\.png$/, ".mp4")} poster={g.image} label={g.alt} />
-              <h4>{g.name}</h4>
-              <p>{g.line}</p>
-            </li>
-          ))}
-          <li className="game game-tab">
-            <kbd className="tab-key">tab</kbd>
-            <p>
-              Tap Tab to switch games, or hold it to pick one from a list of all sixteen. A run you
-              leave stays paused where it was, and your best score in each is kept.
-            </p>
-          </li>
-        </ul>
+        <Clips games={quick} />
       </div>
 
       <div className="game-group">
         <div className="game-group-head">
-          <h3>Longer games</h3>
+          <h3>Pocket classics</h3>
+          <p>The kind you&rsquo;d play on your phone, minus the phone.</p>
+        </div>
+        <Clips games={pocket} />
+      </div>
+
+      <div className="game-group">
+        <div className="game-group-head">
+          <h3>Puzzles</h3>
           <p>They save your place, so the next wait picks up where you left off.</p>
         </div>
-        <ul className="game-grid game-grid-longer">
-          {longer.map((g) => (
+        <ul className="game-grid game-grid-puzzles">
+          {puzzles.map((g) => (
             <li key={g.name} className="game game-long">
               <Shot game={g} width={560} height={500} />
               <h4>

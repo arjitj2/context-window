@@ -816,8 +816,8 @@ h2 em {
   gap: 12px;
 }
 
-.game-grid-quick {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.game-grid-clips {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 @media (max-width: 1180px) {
@@ -831,12 +831,12 @@ h2 em {
   }
 }
 
-.game-grid-longer {
+.game-grid-puzzles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 @media (max-width: 1180px) {
-  .game-grid-longer {
+  .game-grid-puzzles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -848,15 +848,22 @@ h2 em {
   border: 1px solid var(--rule);
 }
 
-/* The Tab note runs the full width under the quick games, the key beside its text. */
-.game-tab {
-  grid-column: 1 / -1;
+/* The Tab note runs the full width under the heading, above the divider, since it applies to every game. */
+.games-tab {
+  margin-top: clamp(24px, 3vw, 34px);
+  padding: 16px;
+  border: 1px dashed var(--rule);
+  border-radius: 16px;
   display: flex;
-  flex-direction: row;
   align-items: center;
   gap: 16px;
-  background: transparent;
-  border-style: dashed;
+}
+
+.games-tab p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
 
 .tab-key {
@@ -1043,7 +1050,7 @@ h2 em {
 
   .steps,
   .game-group,
-  .game-grid-longer {
+  .game-grid-puzzles {
     grid-template-columns: 1fr;
   }
 
@@ -1113,7 +1120,7 @@ h2 em {
     width: auto;
   }
 
-  .game-grid-quick {
+  .game-grid-clips {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
