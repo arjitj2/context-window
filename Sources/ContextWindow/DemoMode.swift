@@ -50,6 +50,13 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        if let path = Self.argument("--demo-social") {
+            let count = FileHandle(forWritingAtPath: path).flatMap { SocialDemo(tempDir: tempDir).render(to: $0) }
+            print(count.map { "frames \($0)" } ?? "couldn't render the clip")
+            fflush(stdout)
+            NSApp.terminate(nil)
+            return
+        }
         queue = Self.madeUpQueue(now: start)
         buildContent()
         if let dir = Self.argument("--demo-frames") {
@@ -207,13 +214,19 @@ final class DemoPanelView: NSView {
     /// `rect` of `view` drawn at 2x into a PNG, in the panel's dark appearance.
     static func png(of view: NSView, rect: NSRect) -> Data? {
         let rect = rect.integral
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(rect.width * 2), pixelsHigh: Int(rect.height * 2),
+        return bitmap(of: view, rect: rect, pixelsWide: Int(rect.width * 2), pixelsHigh: Int(rect.height * 2))?
+            .representation(using: .png, properties: [:])
+    }
+
+    /// `rect` of `view` drawn into a bitmap of that many pixels, in the panel's dark appearance.
+    static func bitmap(of view: NSView, rect: NSRect, pixelsWide: Int, pixelsHigh: Int) -> NSBitmapImageRep? {
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh,
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         rep.size = rect.size
         NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
             view.cacheDisplay(in: rect, to: rep)
         }
-        return rep.representation(using: .png, properties: [:])
+        return rep
     }
 }
