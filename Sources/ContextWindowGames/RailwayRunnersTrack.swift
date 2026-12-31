@@ -31,8 +31,9 @@ extension RailwayRunners {
     static let piecesTime = 8.0, oncomingTime = 20.0
     /// Between warm-up rows.
     static let rowGap = 1.35...1.65
-    /// Every lane is clear of trains for at least this long between one wall of trains and the next, to change lanes in.
-    static let clearTime = 0.42
+    /// Every lane is clear of trains for at least this long between one wall of trains and the next, to change lanes
+    /// in; for longer when the way on is two lanes over, which takes two taps and twice the way.
+    static let clearTime = 0.48, farClearTime = 0.75
     /// From the end of one piece to the start of the next, at first and at the hardest.
     static let restTime = (easy: 0.8, hard: 0.6)
     /// From one wall of a slalom, one row of a mixed piece and one wave of oncoming trains to the next.
@@ -45,14 +46,14 @@ extension RailwayRunners {
     static let oncomingShare = 0.35
     /// A roof run: its first train, the rest, the gap to a next train ahead or diagonally across (jump it), and how
     /// long a next train alongside overlaps the one underfoot (step across).
-    static let firstRoof = 1.2...1.5, roofLength = 1.1...1.35, roofGap = 0.12...0.2, roofOverlap = 0.3...0.42
+    static let firstRoof = 1.2...1.5, roofLength = 1.1...1.35, roofGap = 0.1...0.16, roofOverlap = 0.3...0.42
     /// A lane left behind on the roofs stays empty at least this long: too wide to jump, so the way on is across.
     static let roofBreak = 0.72
     /// The two sides of a fork.
     static let forkLength = 2.0...2.4
-    /// How hard the run has to be (0...1) for forks, and for a hurdle or gate on any other roof.
-    static let forkFrom = 0.5, roofObstacleFrom = 0.8
-    static let forkChance = 0.45, straightChance = 0.25, diagonalChance = 0.4, roofObstacleChance = 0.3
+    /// How hard the run has to be (0...1) for forks.
+    static let forkFrom = 0.5
+    static let forkChance = 0.45, straightChance = 0.25, diagonalChance = 0.4
     /// Coins on the ground are spread wider than on the roofs, and wider still on the plain side of a fork.
     static let groundCoinSpacing = 50.0, plainCoinSpacing = 90.0
     /// The chance a piece on the ground has a coin trail through it.
@@ -142,15 +143,28 @@ extension RailwayRunners {
             obstacles.append(Obstacle(lane: lane, z: z(from), depth: speed * (to - from), kind: .train))
         }
 
-        private mutating func put(_ kind: Kind, _ lane: Int, _ t: Double, base: Double = 0) {
+        private mutating func put(_ kind: Kind, _ lane: Int, _ t: Double) {
             let depth = kind == .gate ? gateDepth : hurdleDepth
-            obstacles.append(Obstacle(lane: lane, z: z(t) - depth / 2, depth: depth, kind: kind, base: base))
+            obstacles.append(Obstacle(lane: lane, z: z(t) - depth / 2, depth: depth, kind: kind))
         }
 
         /// The one lane to leave open next: not one the player can already be in, if there's a choice.
         private mutating func nextOpen() -> Int {
             let others = (0..<lanes).filter { !open.contains($0) }
             return others.randomElement(using: &rng) ?? Int.random(in: 0..<lanes, using: &rng)
+        }
+
+        /// How high a jump is, `off` seconds before or after its top.
+        private func jumpHeight(_ off: Double) -> Double {
+            max(jumpVelocity * jumpVelocity / (2 * gravity) - gravity * off * off / 2, 0)
+        }
+
+        /// The extra time to leave before a wall whose open lanes are `ways`: some if the player may be two lanes away
+        /// from the nearest. (With every lane open there's all the time since the last piece to line up.)
+        private func farther(to ways: Set<Int>) -> Double {
+            guard open.count < lanes else { return 0 }
+            let far = open.contains { lane in !ways.contains { abs($0 - lane) <= 1 } }
+            return far ? farClearTime - clearTime : 0
         }
 
         /// A coin trail through `path` (times and lanes, in order), straight from each point to the next. It arcs over
@@ -167,9 +181,8 @@ extension RailwayRunners {
                 var y = coinLift
                 for o in obstacles where o.kind != .train && abs(laneX(o.lane) - x) < laneWidth / 2 {
                     let off = (c - o.z - o.depth / 2) / speed
-                    if o.kind == .hurdle, abs(off) < jumpVelocity / gravity {
-                        // The path of a jump that's highest over the hurdle.
-                        y += jumpVelocity * jumpVelocity / (2 * gravity) - gravity * off * off / 2
+                    if o.kind == .hurdle {
+                        y += jumpHeight(off)
                     } else if o.kind == .gate, abs(off) < rollTime / 2 {
                         y = 1
                     }
@@ -199,6 +212,7 @@ extension RailwayRunners {
             var t = 0.0, path: [(t: Double, lane: Int)] = []
             for _ in 0..<Int.random(in: 3...5, using: &rng) {
                 let way = nextOpen()
+                t += farther(to: [way])
                 let full = eased(wallTime) * random(0.95...1.1) - clearTime
                 // One train fills the wall's whole length; the other may be shorter.
                 let lengths = [full, full * random(0.45...1)].shuffled(using: &rng)
@@ -223,6 +237,7 @@ extension RailwayRunners {
                     ways = Set(0..<lanes)
                     if let lane = open.sorted().randomElement(using: &rng) { ways.remove(lane) }
                 }
+                t += farther(to: ways)
                 for lane in 0..<lanes where !ways.contains(lane) { train(lane, t, t + full * random(0.8...1)) }
                 var kinds: [Kind] = [.hurdle, .gate].shuffled(using: &rng)
                 for lane in ways.sorted() { put(kinds.removeFirst(), lane, t + entryTime) }
@@ -236,6 +251,7 @@ extension RailwayRunners {
 
         private mutating func squeeze() -> Double {
             let way = nextOpen()
+            start += speed * farther(to: [way])
             let apart = eased(squeezeTime)
             var kind: Kind = chance(0.5) ? .hurdle : .gate
             var t = entryTime + 0.2, path: [(t: Double, lane: Int)] = [(0, way)]
@@ -272,24 +288,26 @@ extension RailwayRunners {
         }
 
         private mutating func oncoming() -> Double {
-            let approach = speed * oncomingShare
+            let approach = speed * oncomingShare, passing = 0.45...0.65
             var t = 0.0, end = 0.0, path: [(t: Double, lane: Int)] = []
             for _ in 0..<Int.random(in: 3...5, using: &rng) {
                 // Down every lane the player can be in, and sometimes one more.
                 var closed = open.count == lanes ? [Int.random(in: 0..<lanes, using: &rng)] : open
                 if closed.count == 1, chance(0.3 + 0.3 * difficulty),
                    let more = (0..<lanes).filter({ !closed.contains($0) }).randomElement(using: &rng) { closed.insert(more) }
+                let ways = Set(0..<lanes).subtracting(closed)
+                t += farther(to: ways)
                 // The player meets it at `t`: it starts that much farther back, and passes sooner than a parked one.
                 let from = z(t) * (speed + approach) / speed
                 for lane in closed.sorted() {
-                    let depth = speed * random(0.45...0.65)
+                    let depth = speed * random(passing)
                     obstacles.append(Obstacle(lane: lane, z: from, depth: depth, kind: .train, approach: approach))
                     // It drives over everything between where it starts and where it's met, so all of that stays clear.
                     end = max(end, (from + depth - start) / speed)
                 }
-                open = Set(0..<lanes).subtracting(closed)
+                open = ways
                 if let lane = open.sorted().randomElement(using: &rng) { path += [(t, lane), (t + 0.45, lane)] }
-                t += eased(waveTime) * random(0.95...1.1)
+                t += max(eased(waveTime) * random(0.95...1.1), passing.upperBound * speed / (speed + approach) + clearTime)
             }
             // Coins to follow while the last trains go by.
             if let last = path.last { trail([(last.t, last.lane), (end, last.lane)]) }
@@ -316,9 +334,9 @@ extension RailwayRunners {
 
         /// A ramp up onto a chain of trains. Most hops go across to the next lane: a step while both trains are
         /// alongside, or a jump to one that starts just past the end. The lane left behind stays empty too long to
-        /// jump, so straight on isn't a way out. A fork puts a train on both sides: one with a few coins, one with
-        /// more of them and something to jump or roll under. On the ground there's always a way on, too: a train that
-        /// would shut the player in has a ramp of its own.
+        /// jump, so straight on isn't a way out. A fork has a way on along both sides: one long train with a few coins,
+        /// or two with a gap to jump and coins all along. Nothing ever stands on a roof. On the ground there's always a
+        /// way on, too: a train that would shut the player in has a ramp of its own.
         private mutating func roofs() -> Double {
             struct Roof { var lane: Int, from: Double, to: Double, spacing = coinSpacing, forked = false }
             roofRuns += 1
@@ -337,10 +355,9 @@ extension RailwayRunners {
                     let from = chain[here].to - overlap, to = from + random(forkLength)
                     let rich = chance(0.5) ? 0 : 2
                     chain.append(Roof(lane: 2 - rich, from: from, to: to, spacing: plainCoinSpacing, forked: true))
-                    chain.append(Roof(lane: rich, from: from, to: to, forked: true))
-                    var kinds: [Kind] = [.hurdle, .gate].shuffled(using: &rng)
-                    put(kinds.removeFirst(), rich, from + 0.75, base: trainH)
-                    if to - from > 2.2 { put(kinds.removeFirst(), rich, from + 1.5, base: trainH) }
+                    let gap = random(roofGap), split = (from + to - gap) / 2
+                    chain.append(Roof(lane: rich, from: from, to: split, forked: true))
+                    chain.append(Roof(lane: rich, from: split + gap, to: to, forked: true))
                     let back = to - random(roofOverlap)
                     chain.append(Roof(lane: 1, from: back, to: back + random(roofLength)))
                     cameFrom = nil
@@ -371,10 +388,6 @@ extension RailwayRunners {
                 let room = !covered(roof.lane, roof.from - foot - 0.3, roof.from - 0.001)
                 obstacles.append(Obstacle(lane: roof.lane, z: z(roof.from), depth: speed * (roof.to - roof.from), kind: .train,
                                           ramp: i == 0 || (shutIn && room), chain: roofRuns))
-                // Something in the middle of a roof, once in a while, clear of the hops on and off it.
-                if i > 0, !roof.forked, difficulty >= roofObstacleFrom, roof.to - roof.from > 1.2, chance(roofObstacleChance) {
-                    put(chance(0.5) ? .hurdle : .gate, roof.lane, (roof.from + roof.to) / 2, base: trainH)
-                }
             }
 
             // Coins up the first ramp, then along each roof until the next one starts.
@@ -383,10 +396,26 @@ extension RailwayRunners {
                 coins.append(Coin(lane: chain[0].lane, z: c, y: trainH * (c - z(0)) / rampLength + coinLift))
                 c += coinSpacing
             }
+            // Over a gap in the same lane they arc the way a jump goes, from where it's time to take off.
+            let gaps = chain.compactMap { roof in
+                chain.first { $0.lane == roof.lane && $0.from > roof.to && $0.from - roof.to <= roofGap.upperBound + 0.001 }
+                    .map { (lane: roof.lane, middle: (roof.to + $0.from) / 2, from: $0.from) }
+            }
             for roof in chain {
-                let until = min(roof.to, chain.filter { $0.from > roof.from }.map(\.from).min() ?? roof.to)
-                let end = roof.forked ? roof.to - roofOverlap.lowerBound : until
-                roofTrail(roof.lane, from: z(roof.from) + 14, to: z(end) - 8, spacing: roof.spacing)
+                var c = z(roof.from) + 14, until = roof.to
+                if let gap = gaps.first(where: { $0.lane == roof.lane && $0.from > roof.to && $0.from - roof.to < roofBreak / 2 }) {
+                    until = gap.from
+                } else if roof.forked {
+                    until -= roofOverlap.lowerBound
+                } else {
+                    until = min(until, chain.filter { $0.from > roof.from }.map(\.from).min() ?? until)
+                }
+                while c < z(until) - 8 {
+                    var y = coinLift
+                    for gap in gaps where gap.lane == roof.lane { y += jumpHeight((c - z(gap.middle)) / speed) }
+                    coins.append(Coin(lane: roof.lane, z: c, y: trainH + y))
+                    c += roof.spacing
+                }
             }
 
             // The ground beside the run: a hurdle or a gate every so often, in a lane no train is near.
@@ -404,24 +433,6 @@ extension RailwayRunners {
             }
             open = [0, 1, 2]
             return end + 0.25   // and down to the track again
-        }
-
-        /// Coins along a roof, arcing over its hurdles and dipping under its gates.
-        private mutating func roofTrail(_ lane: Int, from: Double, to: Double, spacing: Double) {
-            var c = from
-            while c < to {
-                var y = coinLift
-                for o in obstacles where o.base > 0 && o.lane == lane {
-                    let off = (c - o.z - o.depth / 2) / speed
-                    if o.kind == .hurdle, abs(off) < jumpVelocity / gravity {
-                        y += jumpVelocity * jumpVelocity / (2 * gravity) - gravity * off * off / 2
-                    } else if o.kind == .gate, abs(off) < rollTime / 2 {
-                        y = 1
-                    }
-                }
-                coins.append(Coin(lane: lane, z: c, y: trainH + y))
-                c += spacing
-            }
         }
     }
 

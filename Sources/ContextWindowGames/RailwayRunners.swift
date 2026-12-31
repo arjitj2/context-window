@@ -26,8 +26,6 @@ public struct RailwayRunners: MiniGame {
         var ramp = false
         /// A train in a roof run: the run's number (1, 2, …); 0 for everything else.
         var chain = 0
-        /// Height of what it stands on: 0 on the track, `trainH` on a roof.
-        var base = 0.0
         /// An oncoming train: how fast it drives toward the player (depth per second), on top of the run's own speed.
         var approach = 0.0
 
@@ -43,8 +41,8 @@ public struct RailwayRunners: MiniGame {
         /// whole side (anything lower than a step below its roof).
         var blocks: Range<Double> {
             switch kind {
-            case .hurdle: base..<(base + RailwayRunners.hurdleH)
-            case .gate: (base + RailwayRunners.gateBottom)..<(base + RailwayRunners.gateTop)
+            case .hurdle: 0..<RailwayRunners.hurdleH
+            case .gate: RailwayRunners.gateBottom..<RailwayRunners.gateTop
             case .train: 0..<(RailwayRunners.trainH - RailwayRunners.step)
             }
         }
@@ -337,17 +335,17 @@ public struct RailwayRunners: MiniGame {
         case .hurdle:
             let z = o.z + o.depth / 2
             return [(z, [
-                face(.hazard, x: cx - hurdleW / 2 + 2, z: z, w: 4, h: hurdleH, lift: o.base),
-                face(.hazard, x: cx + hurdleW / 2 - 2, z: z, w: 4, h: hurdleH, lift: o.base),
-                face(.hazard, x: cx, z: z, w: hurdleW, h: 4, lift: o.base + hurdleH - 4),
+                face(.hazard, x: cx - hurdleW / 2 + 2, z: z, w: 4, h: hurdleH),
+                face(.hazard, x: cx + hurdleW / 2 - 2, z: z, w: 4, h: hurdleH),
+                face(.hazard, x: cx, z: z, w: hurdleW, h: 4, lift: hurdleH - 4),
             ])]
         case .gate:
             let z = o.z + o.depth / 2
             return [(z, [
-                face(.hazard, x: cx - gateW / 2 + 2, z: z, w: 4, h: gateTop, lift: o.base),
-                face(.hazard, x: cx + gateW / 2 - 2, z: z, w: 4, h: gateTop, lift: o.base),
-                face(.hazard, x: cx, z: z, w: gateW, h: gateTop - gateBottom, lift: o.base + gateBottom),
-                face(.ground, x: cx, z: z, w: gateW - 10, h: 4, lift: o.base + (gateBottom + gateTop) / 2 - 2),
+                face(.hazard, x: cx - gateW / 2 + 2, z: z, w: 4, h: gateTop),
+                face(.hazard, x: cx + gateW / 2 - 2, z: z, w: 4, h: gateTop),
+                face(.hazard, x: cx, z: z, w: gateW, h: gateTop - gateBottom, lift: gateBottom),
+                face(.ground, x: cx, z: z, w: gateW - 10, h: 4, lift: (gateBottom + gateTop) / 2 - 2),
             ])]
         case .train:
             var out: [(z: Double, shapes: [GameShape])] = []

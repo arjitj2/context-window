@@ -318,34 +318,6 @@ private func run(_ g: inout RailwayRunners, seconds: Double, keep: (RailwayRunne
     #expect(g.isOver)
 }
 
-@Test func railwayRunnersHurdleOnARoofNeedsAJump() {
-    let roof = RailwayRunners.Obstacle(lane: 1, z: RailwayRunners.rampLength + 10, depth: 600, kind: .train, ramp: true)
-    let hurdle = RailwayRunners.Obstacle(lane: 1, z: RailwayRunners.rampLength + 250, depth: RailwayRunners.hurdleDepth,
-                                         kind: .hurdle, base: RailwayRunners.trainH)
-    func play(jump: Bool, lane: Int = 1) -> RailwayRunners {
-        var g = emptyTrack()
-        g.obstacles = [roof, hurdle]
-        var jumped = !jump
-        for _ in 0..<130 where !g.isOver {
-            if !jumped, let h = g.obstacles.first(where: { $0.kind == .hurdle }), h.z < g.speed * 0.2 {
-                g.press()
-                jumped = true
-            }
-            g.step(dt: 1.0 / 60)
-            g.obstacles.removeAll { $0.depth != 600 && $0.base == 0 }
-        }
-        return g
-    }
-    #expect(play(jump: false).isOver)
-    #expect(!play(jump: true).isOver)
-
-    // On the ground under it, it's out of reach.
-    var below = emptyTrack()
-    below.obstacles = [RailwayRunners.Obstacle(lane: 1, z: 2, depth: 8, kind: .gate, base: RailwayRunners.trainH)]
-    below.step(dt: 0.001)
-    #expect(!below.isOver)
-}
-
 @Test func railwayRunnersOncomingTrainClosesInFaster() {
     var g = emptyTrack()
     g.obstacles = [RailwayRunners.Obstacle(lane: 0, z: 500, depth: 100, kind: .train),
@@ -405,6 +377,20 @@ func railwayRunnersGroundNeverDeadEnds(piece: RailwayRunners.Piece, seed: UInt64
             return longest >= crossing
         }
         #expect(open, "\(piece) \(seed): lane \(t.lane) shuts at \(t.from)")
+    }
+}
+
+@Test(arguments: [RailwayRunners.Piece.slalom, .mixed, .oncoming], 1...40)
+func railwayRunnersLeavesTimeToCrossTwoLanes(piece: RailwayRunners.Piece, seed: UInt64) {
+    let walls = Dictionary(grouping: trains(laid(piece, seed: seed)), by: \.from).sorted { $0.key < $1.key }.map(\.value)
+    for (a, b) in zip(walls, walls.dropFirst()) {
+        func open(_ wall: [(lane: Int, from: Double, to: Double, ramp: Bool)]) -> Set<Int> {
+            Set(0..<RailwayRunners.lanes).subtracting(wall.map(\.lane))
+        }
+        let clear = b[0].from - a.map(\.to).max()!
+        // From the left lane to the right one, or back: two taps, and twice as far to go.
+        let far = open(a).contains { lane in !open(b).contains { abs($0 - lane) <= 1 } }
+        #expect(clear >= (far ? RailwayRunners.farClearTime : RailwayRunners.clearTime) - 0.01)
     }
 }
 
@@ -548,7 +534,11 @@ func railwayRunnersRoofRunsZigzag(seed: UInt64) {
         })
     }
     #expect(g.obstacles.filter { $0.chain == 0 }.allSatisfy { $0.kind != .train })
-    #expect(g.obstacles.contains { $0.chain == 0 && $0.base == 0 })
+    // Nothing stands on a roof, or inside a train.
+    for o in g.obstacles where o.kind != .train {
+        #expect(!chain.contains { $0.lane == o.lane && $0.z < o.z + o.depth && o.z < $0.z + $0.depth })
+    }
+    #expect(g.obstacles.contains { $0.chain == 0 })
 }
 
 @Test func railwayRunnersRoofsSometimesFork() {
@@ -560,13 +550,15 @@ func railwayRunnersRoofRunsZigzag(seed: UInt64) {
         guard let fork = sides.first else { continue }
         forks += 1
         #expect(Set(fork.map(\.lane)) == [0, 2])
-        // The side with more coins is the one with something in the way.
+        // The side with more coins is the one with a gap to jump.
+        let long = fork.max { $0.depth < $1.depth }!, short = fork.min { $0.depth < $1.depth }!
+        let end = long.z + long.depth
+        #expect(short.depth < long.depth * 0.6)
+        #expect(g.obstacles.contains { $0.kind == .train && $0.lane == short.lane && $0.z > short.z + short.depth && $0.z < end })
         func count(_ lane: Int) -> Int {
-            g.coinsAhead.filter { $0.x == RailwayRunners.laneX(lane) && fork[0].z <= $0.z && $0.z <= fork[0].z + fork[0].depth }.count
+            g.coinsAhead.filter { $0.x == RailwayRunners.laneX(lane) && long.z <= $0.z && $0.z <= end }.count
         }
-        let busy = g.obstacles.first { $0.base > 0 && $0.lane != 1 && fork[0].z < $0.z && $0.z < fork[0].z + fork[0].depth }
-        #expect(busy != nil)
-        if let busy { #expect(count(busy.lane) > 2 * count(2 - busy.lane)) }
+        #expect(count(short.lane) > 2 * count(long.lane))
     }
     #expect((8...35).contains(forks))
 }
