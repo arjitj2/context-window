@@ -72,47 +72,55 @@ public enum GameMenuAction: Equatable, Sendable {
     case close
 }
 
-/// The list of games that a held Tab opens: every game in rotation order, in a grid of `columns` columns, read
-/// row by row. One is highlighted; it starts on the current game.
+/// The list of games that a held Tab opens: one column per category, each read top to bottom, so the columns
+/// one after another are the rotation order. One game is highlighted; it starts on the current game.
 public struct GameMenu: Equatable, Sendable {
-    public static let columns = 3
-
     public enum Move: Equatable, Sendable {
         case left, right, up, down, next, previous
     }
 
-    public let count: Int
+    /// How many games each column has, left to right.
+    public let columns: [Int]
     public let current: Int
     public private(set) var highlighted: Int
 
-    public init(count: Int, current: Int) {
-        precondition(count > 0, "a menu needs at least one game")
-        self.count = count
+    public init(columns: [Int], current: Int) {
+        precondition(!columns.isEmpty && columns.allSatisfy { $0 > 0 }, "every column needs at least one game")
+        self.columns = columns
         self.current = current
         highlighted = current
     }
 
-    public var rows: Int { (count + Self.columns - 1) / Self.columns }
+    public var count: Int { columns.reduce(0, +) }
+    /// The longest column's length.
+    public var rows: Int { columns.max() ?? 0 }
 
-    /// ←/→ and Tab/⇧Tab go to the previous / next game in order, wrapping around the whole list.
-    /// ↑/↓ go up / down a row in the same column, wrapping to the other end of that column.
+    /// Where the game at `index` in the rotation sits.
+    public func position(of index: Int) -> (column: Int, row: Int) {
+        var row = index
+        for (column, size) in columns.enumerated() {
+            if row < size { return (column, row) }
+            row -= size
+        }
+        return (columns.count - 1, columns[columns.count - 1] - 1)
+    }
+
+    private func index(column: Int, row: Int) -> Int {
+        columns[..<column].reduce(0, +) + min(row, columns[column] - 1)
+    }
+
+    /// ↑/↓ go up / down within the category, wrapping to its other end. ←/→ go to the category beside it
+    /// (wrapping), on the same row or on its last game if it's shorter. Tab/⇧Tab go to the next / previous game
+    /// in order, wrapping around the whole list.
     public mutating func move(_ move: Move) {
-        let c = Self.columns
+        let (column, row) = position(of: highlighted)
         switch move {
-        case .right, .next:
-            highlighted = (highlighted + 1) % count
-        case .left, .previous:
-            highlighted = (highlighted - 1 + count) % count
-        case .down:
-            highlighted = highlighted + c < count ? highlighted + c : highlighted % c
-        case .up:
-            if highlighted - c >= 0 {
-                highlighted -= c
-            } else {
-                // The last game in this column.
-                let column = highlighted % c
-                highlighted = column + ((count - 1 - column) / c) * c
-            }
+        case .next: highlighted = (highlighted + 1) % count
+        case .previous: highlighted = (highlighted - 1 + count) % count
+        case .down: highlighted = index(column: column, row: (row + 1) % columns[column])
+        case .up: highlighted = index(column: column, row: (row - 1 + columns[column]) % columns[column])
+        case .right: highlighted = index(column: (column + 1) % columns.count, row: row)
+        case .left: highlighted = index(column: (column - 1 + columns.count) % columns.count, row: row)
         }
     }
 
