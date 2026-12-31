@@ -356,6 +356,12 @@ final class GameView: NSView {
         needsDisplay = true
     }
 
+    /// The social clip: closes the list of games, staying on the current game.
+    func closeGameList() {
+        gameList = nil
+        needsDisplay = true
+    }
+
     private func openMenu() {
         guard mode == .game else { return }
         gameList = GameMenu(count: titles.count, current: current)

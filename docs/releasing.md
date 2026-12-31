@@ -155,6 +155,18 @@ It builds the app, copies it to a temporary folder and runs the copy as `Context
 
 The script then puts the frames on a 4:3 backdrop in the site's corner orange and makes a looping 50 fps GIF (2 cs per frame, the shortest delay browsers honor) and an H.264 MP4 (`yuv420p`, CRF 20, `+faststart`) with its first frame as the poster. Pass another length in seconds as its argument. Your running copy of Context Window is left alone; the demo copy quits by itself, and is stopped by its PID if it hangs.
 
+## Making the clip for social posts
+
+`docs/media/social/context-window.mp4` (1080×1080, 60 fps, about 23 seconds, no audio) and the smaller `context-window.gif` come from:
+
+```bash
+scripts/record-social-demo.sh
+```
+
+It builds the app, copies it to a temporary folder and runs the copy as `ContextWindow --demo --demo-social <pipe>` (`SocialDemo.swift`), which writes raw frames straight into `ffmpeg`. A made-up Antigravity thread works in a drawn window, and the real panel slides into its corner and plays the games by itself (`Autopilot`): Railway Runners, Tab to Little Feathers, Tab held to open the list of games, then Jaywalk Avenue. The thread finishes, and Enter leads back to it. The caption and the key being pressed are above the window. The times and captions are at the top of `SocialDemo.swift`. Like the other demos it shows no window, captures nothing from the screen, runs on a fixed clock from fixed seeds, and leaves your running copy alone. It fails if a game ends while it's on screen.
+
+The MP4 is H.264 High, `yuv420p`, bt709 and `+faststart`, which X and LinkedIn play inline. The GIF is 600×600 at 20 fps.
+
 ## Checking the setup windows
 
 The Welcome and Connect windows can be drawn to a PNG without showing them or touching your settings:
