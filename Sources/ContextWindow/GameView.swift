@@ -525,7 +525,9 @@ final class GameView: NSView {
         for shape in game.shapes() {
             color(for: shape.kind).setFill()
             let r = NSRect(x: origin.x + shape.x * scale, y: origin.y + shape.y * scale, width: shape.w * scale, height: shape.h * scale)
-            NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
+            // Light is drawn in slices that touch: square, so they join up.
+            let radius: CGFloat = shape.kind == .glow ? 0 : 2
+            NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
         }
         NSGraphicsContext.restoreGraphicsState()
 
@@ -613,6 +615,7 @@ final class GameView: NSView {
         case .path: .systemGreen
         case .pathFace: NSColor.systemGreen.blended(withFraction: 0.55, of: .black) ?? .systemGreen
         case .pickup: .systemYellow
+        case .glow: NSColor.systemYellow.withAlphaComponent(0.13)
         case .wood: NSColor(srgbRed: 0.72, green: 0.50, blue: 0.32, alpha: 1)
         case .metal: NSColor(srgbRed: 0.80, green: 0.83, blue: 0.88, alpha: 1)
         case .water: NSColor(srgbRed: 0.16, green: 0.27, blue: 0.40, alpha: 1)

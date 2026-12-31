@@ -360,6 +360,9 @@ private func showsLamps(_ g: RailwayRunners) -> Bool {
     return g.shapes().contains { $0.kind == .pickup }
 }
 
+/// The light on the track ahead of moving trains.
+private func glow(_ g: RailwayRunners) -> [GameShape] { g.shapes().filter { $0.kind == .glow } }
+
 @Test func railwayRunnersOncomingTrainClosesInFaster() {
     var g = emptyTrack()
     g.obstacles = [RailwayRunners.Obstacle(lane: 0, z: 500, depth: 100, kind: .train),
@@ -369,6 +372,44 @@ private func showsLamps(_ g: RailwayRunners) -> Bool {
     #expect(abs(parked.z - oncoming.z - 50) < 2)
     // Its lamps show before anything else tells it apart.
     #expect(showsLamps(g))
+}
+
+/// Everything rushes at the player, so a train has to come a good deal faster than that to be seen moving.
+@Test(arguments: [30, lateOn])
+func railwayRunnersOncomingTrainsAreClearlyFasterThanParkedOnes(time: Double) {
+    let g = laid(.oncoming, seed: 1, time: time)
+    #expect(!g.obstacles.filter { $0.approach > 0 }.isEmpty)
+    for o in g.obstacles where o.approach > 0 {
+        let sight = RailwayRunners.farZ, moving = sight / (g.speed + o.approach), parked = sight / g.speed
+        #expect(moving < 0.62 * parked)
+        #expect(moving > 0.8)   // and still time to see it and get out of its way
+    }
+}
+
+/// A train on its own among parked ones is still long enough to look like a train.
+@Test(arguments: [RailwayRunners.Piece.slalom, .mixed], [50, 95, lateOn])
+func railwayRunnersMovingTrainsAreLongEnough(piece: RailwayRunners.Piece, time: Double) {
+    let moving = (1...60).flatMap { laid(piece, seed: UInt64($0), time: time).obstacles.filter { $0.approach > 0 } }
+    #expect(!moving.isEmpty)
+    for o in moving { #expect(o.depth >= 1.5 * RailwayRunners.trainW) }
+}
+
+@Test func railwayRunnersHeadlightsLightTheTrackInOnePatch() {
+    var g = emptyTrack()
+    g.obstacles = [RailwayRunners.Obstacle(lane: 1, z: 400, depth: 100, kind: .train)]
+    #expect(glow(g).isEmpty)
+    g.obstacles[0].approach = 100
+    // Slices that touch, wider and fainter (fewer layers) the farther they are from the train.
+    let light = glow(g)
+    var slices: [(shape: GameShape, layers: Int)] = []
+    for s in light { if slices.last?.shape == s { slices[slices.count - 1].layers += 1 } else { slices.append((s, 1)) } }
+    #expect(slices.count > 10)
+    for (a, b) in zip(slices, slices.dropFirst()) {
+        #expect(abs(a.shape.y - (b.shape.y + b.shape.h)) < 0.001)
+        #expect(b.shape.w > a.shape.w)
+        #expect(b.layers <= a.layers)
+    }
+    #expect(slices.first!.layers == RailwayRunners.beamLayers && slices.last!.layers == 1)
 }
 
 @Test func railwayRunnersTrainFlashesItsLampsThenPullsOut() {
@@ -383,6 +424,7 @@ private func showsLamps(_ g: RailwayRunners) -> Bool {
         #expect(!g.obstacles[0].isMoving)
         frames += 1
         if showsLamps(g) { lit += 1 }
+        #expect(glow(g).isEmpty)
     }
     #expect(lit > 0 && lit < frames)
     // Then it drives, with its lamps on.
@@ -392,6 +434,7 @@ private func showsLamps(_ g: RailwayRunners) -> Bool {
     for _ in 0..<30 {
         run(&g, seconds: 0.01, keep: isIt)
         #expect(showsLamps(g))
+        #expect(!glow(g).isEmpty)
     }
     #expect(z - g.obstacles[0].z > (g.distance - distance) * 1.3)
 }
@@ -550,7 +593,9 @@ func railwayRunnersMovingTrainsNeverDriveThroughAnything(from: Double, seed: UIn
         guard i % 6 == 0 else { continue }
         for o in g.obstacles where o.approach > 0 {
             met += 1
-            #expect(!g.obstacles.contains { $0.approach == 0 && $0.lane == o.lane && $0.z < o.z + o.depth && o.z < $0.z + $0.depth })
+            // Out of sight it may still be over what it's leaving.
+            #expect(!g.obstacles.contains { $0.approach == 0 && $0.lane == o.lane && $0.z < o.z + o.depth && o.z < $0.z + $0.depth
+                    && max($0.z, o.z) < RailwayRunners.farZ })
         }
     }
     if from >= 50 { #expect(met > 0) }
